@@ -1,0 +1,132 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  /* ========================================================================= */
+  /* TEMA 1: ADULTOS (Por Defecto / Corporativo / Elegante)                    */
+  /* ========================================================================= */
+  :root,
+  [data-theme="adult"] {
+    --color-blue-50: #eff6ff;
+    --color-blue-100: #dbeafe;
+    --color-blue-200: #bfdbfe;
+    --color-blue-300: #93c5fd;
+    --color-blue-400: #60a5fa;
+    --color-blue-500: #3b82f6;
+    --color-blue-600: #2563eb; /* Azul Real / Clásico */
+    --color-blue-700: #1d4ed8;
+    --color-blue-800: #1e40af;
+    --color-blue-900: #1e3a8a;
+    --color-blue-950: #172554;
+
+    --color-theme-bg: #f8fafc;
+    --color-theme-text: #0f172a;
+    --color-theme-card: #ffffff;
+    --color-theme-border: #e2e8f0;
+    --color-theme-accent: #0284c7;
+
+    --font-base: 'Montserrat', sans-serif;
+    --border-radius-global: 0.75rem;
+  }
+
+  /* ========================================================================= */
+  /* TEMA 2: JÓVENES (Tecnológico / Neón / Púrpura & Violeta Eléctrico)        */
+  /* ========================================================================= */
+  [data-theme="teen"],
+  html[data-theme="teen"] {
+    --color-blue-50: #f5f3ff;
+    --color-blue-100: #ede9fe;
+    --color-blue-200: #ddd6fe;
+    --color-blue-300: #c4b5fd;
+    --color-blue-400: #a78bfa;
+    --color-blue-500: #8b5cf6;
+    --color-blue-600: #7c3aed; /* Violeta Eléctrico / Púrpura Moderno */
+    --color-blue-700: #6d28d9;
+    --color-blue-800: #5b21b6;
+    --color-blue-900: #4c1d95;
+    --color-blue-950: #2e1065;
+
+    --color-theme-bg: #fcfaff;
+    --color-theme-text: #1e1135;
+    --color-theme-card: #ffffff;
+    --color-theme-border: #e9d5ff;
+    --color-theme-accent: #ec4899;
+
+    --font-base: 'Montserrat', sans-serif;
+    --border-radius-global: 1.25rem;
+  }
+
+  /* ========================================================================= */
+  /* TEMA 3: NIÑOS (Cálido / Creativo / Lúdico / Naranja & Ámbar Cítrico)      */
+  /* ========================================================================= */
+  [data-theme="child"],
+  html[data-theme="child"] {
+    --color-blue-50: #fff7ed;
+    --color-blue-100: #ffedd5;
+    --color-blue-200: #fed7aa;
+    --color-blue-300: #fdba74;
+    --color-blue-400: #fb923c;
+    --color-blue-500: #f97316;
+    --color-blue-600: #ea580c; /* Naranja Enérgico y Alegre */
+    --color-blue-700: #c2410c;
+    --color-blue-800: #9a3412;
+    --color-blue-900: #7c2d12;
+    --color-blue-950: #431407;
+
+    --color-theme-bg: #fffdf5;
+    --color-theme-text: #291e0a;
+    --color-theme-card: #ffffff;
+    --color-theme-border: #fde68a;
+    --color-theme-accent: #10b981;
+
+    --font-base: 'Montserrat', sans-serif;
+    --border-radius-global: 1.75rem;
+  }
+
+  /* ========================================================================= */
+  /* MODO OSCURO (ADULTOS / DEFAULT)                                           */
+  /* ========================================================================= */
+  .dark,
+  html.dark {
+    --color-theme-bg: #0b1120;
+    --color-theme-text: #f8fafc;
+    --color-theme-card: #151e32;
+    --color-theme-border: #1e293b;
+  }
+
+  /* ========================================================================= */
+  /* MODO OSCURO (JÓVENES)                                                     */
+  /* ========================================================================= */
+  html.dark[data-theme="teen"],
+  .dark[data-theme="teen"],
+  [data-theme="teen"].dark {
+    --color-theme-bg: #0f0720;
+    --color-theme-text: #fdf4ff;
+    --color-theme-card: #1b0e36;
+    --color-theme-border: #38196e;
+  }
+
+  /* ========================================================================= */
+  /* MODO OSCURO (NIÑOS)                                                       */
+  /* ========================================================================= */
+  html.dark[data-theme="child"],
+  .dark[data-theme="child"],
+  [data-theme="child"].dark {
+    --color-theme-bg: #1c1008;
+    --color-theme-text: #fffbeb;
+    --color-theme-card: #2c1a0e;
+    --color-theme-border: #4d2d18;
+  }
+
+  body {
+    font-family: var(--font-base);
+    background-color: var(--color-theme-bg);
+    color: var(--color-theme-text);
+    transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  html {
+    transition: font-size 0.2s ease;
+  }
+}

@@ -1,0 +1,66 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Model;
+
+class Postulacion extends Model
+{
+    use HasFactory;
+
+    protected $table = 'postulaciones';
+
+    protected $fillable = [
+        'estudiante_id',
+        'oferta_id',
+        'mensaje_presentacion',
+        'cv_adjunto_url',
+        'estado',
+        'fecha_postulacion',
+    ];
+
+    protected $casts = [
+        'fecha_postulacion' => 'date',
+    ];
+
+    public function estudiante()
+    {
+        return $this->belongsTo(Estudiante::class, 'estudiante_id');
+    }
+
+    public function oferta()
+    {
+        return $this->belongsTo(Oferta::class, 'oferta_id');
+    }
+
+    public function seguimientos()
+    {
+        return $this->hasMany(Seguimiento::class, 'postulacion_id')->orderBy('created_at', 'asc');
+    }
+
+    public function entrevistas()
+    {
+        return $this->hasMany(Entrevista::class, 'postulacion_id')->orderBy('fecha_hora', 'desc');
+    }
+
+    public function mensajes()
+    {
+        return $this->hasMany(Mensaje::class, 'postulacion_id')->orderBy('created_at', 'asc');
+    }
+
+    public function evaluaciones()
+    {
+        return $this->hasMany(EvaluacionPasantia::class, 'postulacion_id');
+    }
+
+    public function evaluacionEmpresa()
+    {
+        return $this->hasOne(EvaluacionPasantia::class, 'postulacion_id')->where('tipo_evaluacion', 'EMPRESA_A_PASANTE');
+    }
+
+    public function evaluacionEstudiante()
+    {
+        return $this->hasOne(EvaluacionPasantia::class, 'postulacion_id')->where('tipo_evaluacion', 'PASANTE_A_EMPRESA');
+    }
+}

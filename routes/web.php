@@ -1,0 +1,87 @@
+<?php
+
+use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\PortalController;
+use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\ChatController;
+use App\Http\Controllers\Auth\SocialLoginController;
+use Illuminate\Support\Facades\Route;
+
+/*
+|--------------------------------------------------------------------------
+| Web Routes - Bolsa de Trabajos (Grupo 04)
+|--------------------------------------------------------------------------
+*/
+
+// ============================================
+// 1. RUTAS PÚBLICAS (PORTAL LABORAL Y REELS)
+// ============================================
+
+// Página de Inicio
+Route::get('/', [PortalController::class, 'home'])->name('home');
+
+// Explorador de Ofertas Laborales (Catálogo con filtros)
+Route::get('/ofertas', [PortalController::class, 'ofertas'])->name('ofertas');
+Route::get('/buscar', [PortalController::class, 'ofertas'])->name('buscar');
+
+// Detalle de Oferta Laboral
+Route::get('/ofertas/{id}', [PortalController::class, 'ofertaDetalle'])->name('ofertas.show');
+
+// Portal de Empresas y Validación con Director (Requisito Especial)
+Route::get('/empresas', [PortalController::class, 'empresas'])->name('empresas.bienvenida');
+Route::name('empresas')->get('/empresas-portal', [PortalController::class, 'empresas']);
+Route::post('/empresas/agendar-cita', [PortalController::class, 'agendarCitaEmpresa'])->name('empresas.cita');
+
+// Interacciones con Reels (Vistas y Likes)
+Route::post('/reels/{id}/ver', [PortalController::class, 'verReel'])->name('reels.ver');
+Route::post('/reels/{id}/like', [PortalController::class, 'likeReel'])->name('reels.like');
+
+// Google SSO Authentication (Socialite)
+Route::get('auth/{provider}/redirect', [SocialLoginController::class, 'redirect'])->name('social.redirect');
+Route::get('auth/{provider}/callback', [SocialLoginController::class, 'callback'])->name('social.callback');
+
+
+// ============================================
+// 2. RUTAS AUTENTICADAS (ESTUDIANTES, EMPRESAS, DIRECTOR)
+// ============================================
+
+Route::middleware(['auth'])->group(function () {
+    
+    // Panel de Control Unificado
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // Gestión de vacantes por empresas
+    Route::post('/dashboard/ofertas', [DashboardController::class, 'storeOferta'])->name('dashboard.ofertas.store');
+    Route::patch('/dashboard/ofertas/{id}/estado', [DashboardController::class, 'cambiarEstadoOferta'])->name('dashboard.ofertas.estado');
+
+    // Postulaciones a vacantes
+    Route::post('/ofertas/{id}/postular', [PortalController::class, 'postular'])->name('ofertas.postular');
+
+    // Gestión de etapas y citas de entrevista
+    Route::patch('/dashboard/postulaciones/{id}/estado', [DashboardController::class, 'updatePostulacionEstado'])->name('dashboard.postulaciones.estado');
+    Route::post('/dashboard/postulaciones/{id}/entrevista', [DashboardController::class, 'agendarEntrevista'])->name('dashboard.postulaciones.entrevista');
+    Route::post('/dashboard/evaluaciones', [DashboardController::class, 'guardarEvaluacion'])->name('dashboard.evaluaciones.guardar');
+
+    // Moderación y Control Institucional (Director y Secretaría)
+    Route::post('/dashboard/ofertas/{id}/moderar', [DashboardController::class, 'moderarOferta'])->name('dashboard.ofertas.moderar');
+    Route::post('/dashboard/empresas/{id}/verificar', [DashboardController::class, 'toggleVerificarEmpresa'])->name('dashboard.empresas.verificar');
+    Route::post('/dashboard/empresas/{id}/moderar', [DashboardController::class, 'moderarEmpresa'])->name('dashboard.empresas.moderar');
+
+    // Chat Directo Estudiante - Reclutador (con Google Meet)
+    Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/{postulacionId}', [ChatController::class, 'show'])->name('chat.show');
+    Route::post('/chat/{postulacionId}/mensaje', [ChatController::class, 'store'])->name('chat.store');
+    Route::post('/chat/{postulacionId}/meet', [ChatController::class, 'generarMeet'])->name('chat.meet');
+
+    // Chat Institucional Directo (Director - Empresa)
+    Route::get('/chat/directo/{userId}', [ChatController::class, 'showDirecto'])->name('chat.directo');
+    Route::post('/chat/directo/{userId}/mensaje', [ChatController::class, 'storeDirecto'])->name('chat.directo.store');
+    Route::post('/chat/directo/{userId}/meet', [ChatController::class, 'generarMeetDirecto'])->name('chat.directo.meet');
+
+    // Perfil de Usuario
+    Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
+    Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
+});
+
+require __DIR__.'/auth.php';

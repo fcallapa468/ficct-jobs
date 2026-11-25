@@ -1,0 +1,319 @@
+<?php
+
+namespace App\Http\Controllers;
+
+use Illuminate\Http\Request;
+use Inertia\Inertia;
+use App\Models\Oferta;
+use App\Models\AreaLaboral;
+use App\Models\Empresa;
+use App\Models\ReelOferta;
+use App\Models\Postulacion;
+use App\Models\Seguimiento;
+use App\Models\BitacoraAcceso;
+use Illuminate\Support\Facades\DB;
+
+class PortalController extends Controller
+{
+    /**
+     * Página de Inicio de la Bolsa de Trabajos.
+     */
+    public function home(Request $request)
+    {
+        // 1. Reels de Vacantes (Stories verticales 9:16)
+        $reels = ReelOferta::with(['empresa', 'oferta'])
+            ->where('activo', true)
+            ->orderBy('id', 'desc')
+            ->limit(10)
+            ->get();
+
+        // 2. Ofertas Destacadas Recientes
+        $ofertasRecientes = Oferta::with(['empresa', 'area', 'habilidades'])
+            ->where('estado', 'PUBLICADA')
+            ->where('fecha_cierre', '>=', now())
+            ->orderBy('created_at', 'desc')
+            ->limit(6)
+            ->get();
+
+        // 3. Áreas Laborales con conteo de ofertas
+        $areas = AreaLaboral::withCount(['ofertas' => function ($q) {
+            $q->where('estado', 'PUBLICADA')->where('fecha_cierre', '>=', now());
+        }])->get();
+
+        // 4. Empresas Verificadas Destacadas
+        $empresasDestacadas = Empresa::where('verificada', true)
+            ->select('id', 'nombre_comercial', 'razon_social', 'sector_industrial', 'logo_url')
+            ->orderBy('id', 'asc')
+            ->limit(8)
+            ->get();
+
+        // 5. Métricas / Estadísticas del Portal (disponibles para props si se requieren)
+        $stats = [
+            'total_ofertas' => Oferta::where('estado', 'PUBLICADA')->count(),
+            'total_empresas' => Empresa::where('verificada', true)->count(),
+            'total_postulaciones' => Postulacion::count(),
+            'contratados' => Postulacion::where('estado', 'CONTRATADO')->count(),
+        ];
+
+        return Inertia::render('Portal/Home', [
+            'reels' => $reels,
+            'ofertas' => $ofertasRecientes,
+            'areas' => $areas,
+            'empresas' => $empresasDestacadas,
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * Catálogo completo de ofertas laborales con filtros y buscador.
+     */
+    public function ofertas(Request $request)
+    {
+        $query = Oferta::with(['empresa', 'area', 'habilidades'])
+            ->where('estado', 'PUBLICADA')
+            ->where('fecha_cierre', '>=', now());
+
+        // Buscador (Requisito 9)
+        if ($search = $request->input('q')) {
+            $query->where(function ($q) use ($search) {
+                $q->where('titulo', 'ilike', "%{$search}%")
+                  ->orWhere('descripcion', 'ilike', "%{$search}%")
+                  ->orWhereHas('empresa', function ($emp) use ($search) {
+                      $emp->where('nombre_comercial', 'ilike', "%{$search}%");
+                  });
+            });
+        }
+
+        // Filtro por Área
+        if ($areaId = $request->input('area_id')) {
+            $query->where('area_id', $areaId);
+        }
+
+        // Filtro por Modalidad (PRESENCIAL, REMOTO, HIBRIDO)
+        if ($modalidad = $request->input('modalidad')) {
+            $query->where('modalidad', $modalidad);
+        }
+
+        // Filtro por Tipo de Contrato
+        if ($tipoContrato = $request->input('tipo_contrato')) {
+            $query->where('tipo_contrato', $tipoContrato);
+        }
+
+        // Filtro por Rango Salarial Mínimo
+        if ($salarioMin = $request->input('salario_min')) {
+            $query->where('salario', '>=', $salarioMin);
+        }
+
+        $ofertas = $query->orderBy('created_at', 'desc')->paginate(12)->withQueryString();
+        $areas = AreaLaboral::all();
+
+        return Inertia::render('Portal/Catalogo', [
+            'ofertas' => $ofertas,
+            'areas' => $areas,
+            'filtros' => $request->only(['q', 'area_id', 'modalidad', 'tipo_contrato', 'salario_min']),
+        ]);
+    }
+
+    /**
+     * Detalle de una Oferta Laboral.
+     */
+    public function ofertaDetalle($id)
+    {
+        $oferta = Oferta::with(['empresa', 'area', 'habilidades', 'ofertaHabilidades'])->findOrFail($id);
+
+        $yaPostulado = false;
+        $postulacionActual = null;
+
+        if (auth()->check() && auth()->user()->isEstudiante()) {
+            $estudiante = auth()->user()->estudiante;
+            if ($estudiante) {
+                $postulacionActual = Postulacion::where('estudiante_id', $estudiante->id)
+                    ->where('oferta_id', $oferta->id)
+                    ->first();
+                $yaPostulado = !is_null($postulacionActual);
+            }
+        }
+
+        return Inertia::render('Portal/DetalleOferta', [
+            'oferta' => $oferta,
+            'yaPostulado' => $yaPostulado,
+            'postulacionActual' => $postulacionActual,
+        ]);
+    }
+
+    /**
+     * Postular a una vacante laboral.
+     */
+    public function postular(Request $request, $id)
+    {
+        $user = $request->user();
+
+        if (!$user->isEstudiante()) {
+            return back()->with('error', 'Solo los estudiantes registrados pueden postular a ofertas laborales.');
+        }
+
+        $estudiante = $user->estudiante;
+        if (!$estudiante) {
+            return back()->with('error', 'Debes completar tu perfil de estudiante antes de postular.');
+        }
+
+        $oferta = Oferta::findOrFail($id);
+
+        // Verificar si ya postuló
+        $existe = Postulacion::where('estudiante_id', $estudiante->id)
+            ->where('oferta_id', $oferta->id)
+            ->exists();
+
+        if ($existe) {
+            return back()->with('warning', 'Ya te has postulado a esta vacante anteriormente.');
+        }
+
+        $validated = $request->validate([
+            'mensaje_presentacion' => ['nullable', 'string', 'max:1000'],
+            'cv_adjunto_url' => ['nullable', 'url', 'max:255'],
+        ], [
+            'cv_adjunto_url.url' => 'El enlace del CV debe ser una URL válida (Google Drive, LinkedIn o enlace web).',
+        ]);
+
+        $postulacion = Postulacion::create([
+            'estudiante_id' => $estudiante->id,
+            'oferta_id' => $oferta->id,
+            'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
+            'cv_adjunto_url' => $validated['cv_adjunto_url'] ?? $estudiante->cv_url,
+            'estado' => 'POSTULADO',
+            'fecha_postulacion' => now(),
+        ]);
+
+        // Registrar primera etapa en seguimiento
+        Seguimiento::create([
+            'postulacion_id' => $postulacion->id,
+            'etapa' => 'REVISION_CV',
+            'evaluador' => 'Sistema Automático',
+            'observaciones' => 'Postulación recibida y registrada en el sistema.',
+        ]);
+
+        BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Postulación a oferta #{$oferta->id} - {$oferta->titulo}");
+
+        return back()->with('success', '¡Postulación enviada exitosamente! La empresa revisará tu perfil a la brevedad.');
+    }
+
+    /**
+     * Incrementar vista a un Reel.
+     */
+    public function verReel($id)
+    {
+        ReelOferta::where('id', $id)->increment('vistas_count');
+        return response()->json(['ok' => true]);
+    }
+
+    /**
+     * Dar like a un Reel.
+     */
+    public function likeReel($id)
+    {
+        ReelOferta::where('id', $id)->increment('likes_count');
+        $likes = ReelOferta::where('id', $id)->value('likes_count');
+        return response()->json(['ok' => true, 'likes' => $likes]);
+    }
+
+    /**
+     * Página de Bienvenida y Portal para Empresas.
+     */
+    public function empresas()
+    {
+        // Si el usuario ya está autenticado como Empresa o Director, llevarlo directo a su Dashboard
+        if (auth()->check()) {
+            $user = auth()->user();
+            if ($user->rol_id === 4 || $user->rol_nombre === 'EMPRESA' || $user->rol?->nombre === 'EMPRESA') {
+                return redirect()->route('dashboard');
+            }
+            if ($user->rol_id === 1 || $user->rol_nombre === 'DIRECTOR' || $user->rol?->nombre === 'DIRECTOR') {
+                return redirect()->route('dashboard');
+            }
+        }
+
+        $stats = [
+            'total_empresas' => Empresa::where('verificada', true)->count(),
+            'total_postulantes' => \App\Models\Estudiante::count(),
+            'total_contratados' => Postulacion::where('estado', 'CONTRATADO')->count(),
+            'total_ofertas' => Oferta::where('estado', 'PUBLICADA')->count(),
+        ];
+
+        return Inertia::render('Portal/Empresas', [
+            'stats' => $stats,
+        ]);
+    }
+
+    /**
+     * Agendar / Solicitar cita de validación de empresa con el Director.
+     */
+    public function agendarCitaEmpresa(Request $request)
+    {
+        $validated = $request->validate([
+            'empresa_nombre' => 'required|string|max:150',
+            'nit' => 'nullable|string|max:50',
+            'representante' => 'required|string|max:150',
+            'email' => 'required|email|max:150',
+            'telefono' => 'required|string|max:50',
+            'modalidad' => 'required|in:MEET,PRESENCIAL',
+            'fecha_sugerida' => 'required|date|after_or_equal:today',
+            'horario_sugerido' => 'required|string|max:50',
+            'mensaje' => 'nullable|string|max:1000',
+        ], [
+            'empresa_nombre.required' => 'El nombre de la empresa es obligatorio.',
+            'representante.required' => 'El nombre del representante o encargado es obligatorio.',
+            'email.required' => 'El correo electrónico corporativo es obligatorio.',
+            'email.email' => 'Ingrese un correo electrónico válido.',
+            'telefono.required' => 'El teléfono de contacto es obligatorio.',
+            'fecha_sugerida.required' => 'Debe sugerir una fecha para la cita.',
+            'fecha_sugerida.after_or_equal' => 'La fecha sugerida debe ser hoy o posterior.',
+            'horario_sugerido.required' => 'Debe indicar su preferencia de horario.',
+        ]);
+
+        // Asegurar que la tabla para citas de validación exista
+        if (!\Illuminate\Support\Facades\Schema::hasTable('citas_validacion')) {
+            \Illuminate\Support\Facades\DB::statement("
+                CREATE TABLE IF NOT EXISTS citas_validacion (
+                    id SERIAL PRIMARY KEY,
+                    empresa_nombre VARCHAR(200) NOT NULL,
+                    nit VARCHAR(50),
+                    representante VARCHAR(150) NOT NULL,
+                    email VARCHAR(150) NOT NULL,
+                    telefono VARCHAR(50) NOT NULL,
+                    modalidad VARCHAR(50) DEFAULT 'MEET',
+                    fecha_sugerida DATE,
+                    horario_sugerido VARCHAR(50),
+                    mensaje TEXT,
+                    estado VARCHAR(30) DEFAULT 'PENDIENTE',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                );
+            ");
+        }
+
+        \Illuminate\Support\Facades\DB::table('citas_validacion')->insert([
+            'empresa_nombre' => $validated['empresa_nombre'],
+            'nit' => $validated['nit'] ?? null,
+            'representante' => $validated['representante'],
+            'email' => $validated['email'],
+            'telefono' => $validated['telefono'],
+            'modalidad' => $validated['modalidad'],
+            'fecha_sugerida' => $validated['fecha_sugerida'],
+            'horario_sugerido' => $validated['horario_sugerido'],
+            'mensaje' => $validated['mensaje'] ?? null,
+            'estado' => 'PENDIENTE',
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
+
+        // Registrar en bitácora de auditoría
+        $userId = auth()->id() ?? 1; // 1 = Director
+        BitacoraAcceso::registrar(
+            $userId,
+            'SOLICITUD_CITA_EMPRESA',
+            "Cita de validación solicitada por {$validated['empresa_nombre']} ({$validated['email']}) para {$validated['fecha_sugerida']}"
+        );
+
+        return back()->with('success', '¡Cita de validación solicitada con éxito! La Dirección de Carrera se pondrá en contacto al correo y teléfono suministrados.');
+    }
+}

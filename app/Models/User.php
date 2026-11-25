@@ -1,0 +1,102 @@
+<?php
+
+namespace App\Models;
+
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Foundation\Auth\User as Authenticatable;
+use Illuminate\Notifications\Notifiable;
+
+class User extends Authenticatable
+{
+    use HasFactory, Notifiable;
+
+    protected $table = 'users';
+
+    protected $fillable = [
+        'rol_id',
+        'ci',
+        'name',
+        'email',
+        'password',
+        'telefono',
+        'foto_perfil',
+        'estado',
+        'google_id',
+        'email_verified_at',
+    ];
+
+    protected $hidden = [
+        'password',
+        'remember_token',
+    ];
+
+    protected $casts = [
+        'email_verified_at' => 'datetime',
+        'password' => 'hashed',
+    ];
+
+    protected $appends = ['avatar_url', 'rol_nombre'];
+
+    public function getAvatarUrlAttribute()
+    {
+        if ($this->foto_perfil) {
+            return $this->foto_perfil;
+        }
+        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name) . '&color=1e40af&background=dbeafe';
+    }
+
+    public function getRolNombreAttribute()
+    {
+        return $this->rol ? $this->rol->nombre : 'USUARIO';
+    }
+
+    public function rol()
+    {
+        return $this->belongsTo(Rol::class, 'rol_id');
+    }
+
+    public function estudiante()
+    {
+        return $this->hasOne(Estudiante::class, 'user_id');
+    }
+
+    public function empresa()
+    {
+        return $this->hasOne(Empresa::class, 'user_id');
+    }
+
+    public function bitacoras()
+    {
+        return $this->hasMany(BitacoraAcceso::class, 'user_id');
+    }
+
+    public function mensajesEnviados()
+    {
+        return $this->hasMany(Mensaje::class, 'remitente_id');
+    }
+
+    public function mensajesRecibidos()
+    {
+        return $this->hasMany(Mensaje::class, 'destinatario_id');
+    }
+
+    public function isDirector(): bool
+    {
+        return $this->rol_id === 1;
+    }
+
+    public function isSecretaria(): bool
+    {
+        return $this->rol_id === 2;
+    }
+
+    public function isEstudiante(): bool
+    {
+        return $this->rol_id === 3;
+    }
+
+    public function isEmpresa(): bool
+    {
+        return $this->rol_id === 4;
+    }
+}
