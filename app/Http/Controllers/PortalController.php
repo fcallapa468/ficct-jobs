@@ -123,14 +123,28 @@ class PortalController extends Controller
 
         $yaPostulado = false;
         $postulacionActual = null;
+        $postulantesVacante = [];
 
-        if (auth()->check() && auth()->user()->isEstudiante()) {
-            $estudiante = auth()->user()->estudiante;
-            if ($estudiante) {
-                $postulacionActual = Postulacion::where('estudiante_id', $estudiante->id)
-                    ->where('oferta_id', $oferta->id)
-                    ->first();
-                $yaPostulado = !is_null($postulacionActual);
+        if (auth()->check()) {
+            $user = auth()->user();
+            if ($user->isEstudiante()) {
+                $estudiante = $user->estudiante;
+                if ($estudiante) {
+                    $postulacionActual = Postulacion::where('estudiante_id', $estudiante->id)
+                        ->where('oferta_id', $oferta->id)
+                        ->first();
+                    $yaPostulado = !is_null($postulacionActual);
+                }
+            } elseif ($user->isDirector() || ($user->isEmpresa() && $user->empresa && $user->empresa->id === $oferta->empresa_id)) {
+                $postulantesVacante = Postulacion::with([
+                    'estudiante.user',
+                    'evaluacionEmpresa',
+                    'evaluacionEstudiante',
+                    'entrevistas'
+                ])
+                ->where('oferta_id', $oferta->id)
+                ->orderBy('created_at', 'desc')
+                ->get();
             }
         }
 
@@ -138,6 +152,7 @@ class PortalController extends Controller
             'oferta' => $oferta,
             'yaPostulado' => $yaPostulado,
             'postulacionActual' => $postulacionActual,
+            'postulantesVacante' => $postulantesVacante,
         ]);
     }
 

@@ -23,6 +23,38 @@ import {
 import axios from 'axios';
 import Swal from 'sweetalert2';
 
+// Formateador de fecha seguro a formato DD/MM/AA (ej: 09/12/26)
+const formatFecha = (dateStr, fallback = '-') => {
+    if (!dateStr) return fallback;
+    try {
+        const str = String(dateStr).trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const [, yyyy, mm, dd] = isoMatch;
+            return `${dd}/${mm}/${yyyy.slice(-2)}`;
+        }
+        const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+        if (usMatch) {
+            let [, p1, p2, yr] = usMatch;
+            let n1 = parseInt(p1, 10);
+            let n2 = parseInt(p2, 10);
+            let y = yr.length === 4 ? yr.slice(-2) : yr;
+            if (n1 > 12 && n2 <= 12) {
+                return `${String(n1).padStart(2, '0')}/${String(n2).padStart(2, '0')}/${y}`;
+            }
+            return `${String(n2).padStart(2, '0')}/${String(n1).padStart(2, '0')}/${y}`;
+        }
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return dateStr;
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const anio = String(d.getFullYear()).slice(-2);
+        return `${dia}/${mes}/${anio}`;
+    } catch {
+        return dateStr;
+    }
+};
+
 export default function Empresa({
     empresa = {},
     suscripcion = {},
@@ -414,127 +446,19 @@ export default function Empresa({
                         </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2.5">
-                        <button
-                            type="button"
-                            onClick={() => setTab('planes')}
-                            className="p-2.5 px-4 rounded-2xl bg-blue-600/10 hover:bg-blue-600/15 border border-blue-600/20 text-blue-600 dark:text-blue-400 flex items-center gap-3 transition-colors text-left cursor-pointer"
-                            title="Ver detalles o renovar suscripción"
-                        >
-                            <CreditCardIcon className="w-5 h-5 shrink-0" />
+                    <div className="flex items-center gap-2.5">
+                        <div className="p-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text flex items-center gap-3">
+                            <CreditCardIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />
                             <div className="text-xs">
-                                <span className="font-bold block leading-tight">
+                                <span className="font-extrabold block text-theme-text leading-tight">
                                     Plan {currentSub?.plan?.nombre || 'Básico Gratuito'}
                                 </span>
-                                <span className="opacity-80 text-[10px]">
+                                <span className="text-theme-text/60 text-[10px] font-mono">
                                     Cupo: {ofertasActivasCount} / {limiteOfertas} ofertas
                                 </span>
                             </div>
-                        </button>
-
-                        <Link
-                            href={route('chat.index')}
-                            className="p-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2 text-xs font-bold"
-                            title="Ir a la sala de chats y entrevistas"
-                        >
-                            <ChatBubbleIcon className="w-4 h-4 text-theme-text/70" />
-                            <span>Entrevistas</span>
-                        </Link>
-
-                        <Link
-                            href={route('ofertas')}
-                            className="p-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2 text-xs font-bold"
-                            title="Explorar el catálogo público de empleos"
-                        >
-                            <BriefcaseIcon className="w-4 h-4 text-theme-text/70" />
-                            <span>Catálogo</span>
-                        </Link>
+                        </div>
                     </div>
-                </div>
-
-                {/* ==================================================== */}
-                {/* SELECTOR DE PESTAÑAS (TABS HORIZONTALES)            */}
-                {/* ==================================================== */}
-                <div className="flex flex-wrap items-center gap-2 border-b border-theme-border pb-3">
-                    <button
-                        type="button"
-                        onClick={() => setTab('candidatos')}
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                            activeTab === 'candidatos'
-                                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                : 'text-theme-text/70 bg-theme-card border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                    >
-                        <UsersIcon className="w-4 h-4" />
-                        <span>Candidatos Postulados</span>
-                        <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                                activeTab === 'candidatos'
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-blue-500/10 text-blue-600 dark:text-blue-400'
-                            }`}
-                        >
-                            {postulacionesRecientes.length}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setTab('publicar')}
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                            activeTab === 'publicar'
-                                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                : 'text-theme-text/70 bg-theme-card border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                    >
-                        <BriefcaseIcon className="w-4 h-4" />
-                        <span>Publicar Vacante & Mis Ofertas</span>
-                        <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
-                                activeTab === 'publicar'
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                            }`}
-                        >
-                            {misOfertas.length}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setTab('planes')}
-                        className={`px-4 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                            activeTab === 'planes'
-                                ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                : 'text-theme-text/70 bg-theme-card border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                    >
-                        <CreditCardIcon className="w-4 h-4" />
-                        <span>Planes & Suscripción</span>
-                        <span
-                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                                activeTab === 'planes'
-                                    ? 'bg-white/20 text-white'
-                                    : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                            }`}
-                        >
-                            {currentSub?.plan?.nombre || 'Activo'}
-                        </span>
-                    </button>
-
-                    <button
-                        type="button"
-                        onClick={() => setTab('todos')}
-                        className={`px-3 py-2.5 rounded-2xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 cursor-pointer ml-auto ${
-                            activeTab === 'todos'
-                                ? 'bg-slate-800 text-white dark:bg-slate-200 dark:text-slate-900 shadow-sm'
-                                : 'text-theme-text/50 hover:text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
-                        }`}
-                        title="Ver todas las secciones a la vez"
-                    >
-                        <QueueListIcon className="w-4 h-4" />
-                        <span>Vista Completa</span>
-                    </button>
                 </div>
 
                 {/* ==================================================== */}
@@ -644,8 +568,8 @@ export default function Empresa({
                                                     <td className="py-3 px-3 font-semibold text-blue-600 dark:text-blue-400">
                                                         {p.oferta?.titulo}
                                                     </td>
-                                                    <td className="py-3 px-3 text-theme-text/60">
-                                                        {new Date(p.created_at).toLocaleDateString()}
+                                                    <td className="py-3 px-3 text-theme-text/60 font-mono">
+                                                        {formatFecha(p.created_at)}
                                                     </td>
                                                     <td className="py-3 px-3">
                                                         <select
@@ -1092,8 +1016,8 @@ export default function Empresa({
                                     <span className="px-3 py-1 rounded-full text-xs font-black bg-blue-500 text-white uppercase tracking-wider">
                                         Membresía Empresarial
                                     </span>
-                                    <span className="text-xs text-blue-200">
-                                        Válido hasta: {currentSub?.fecha_fin || 'Vigente'}
+                                    <span className="text-xs text-blue-200 font-mono">
+                                        Válido hasta: {formatFecha(currentSub?.fecha_fin)}
                                     </span>
                                 </div>
                                 <h2 className="text-2xl font-black tracking-tight">
@@ -1231,7 +1155,7 @@ export default function Empresa({
                                                         {pago.metodo_pago}
                                                     </td>
                                                     <td className="py-2.5 px-3 text-theme-text/60">
-                                                        {new Date(pago.created_at).toLocaleDateString()}
+                                                        {formatFecha(pago.created_at)}
                                                     </td>
                                                     <td className="py-2.5 px-3 text-right">
                                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">

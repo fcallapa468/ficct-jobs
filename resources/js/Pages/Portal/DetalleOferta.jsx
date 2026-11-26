@@ -10,9 +10,48 @@ import {
     AcademicCapIcon,
     CheckCircleIcon,
     XMarkIcon,
+    UsersIcon,
+    ClockIcon,
 } from '../../Components/Icons';
 
-export default function DetalleOferta({ oferta = {}, yaPostulado = false, postulacionActual = null }) {
+// Formateador de fecha seguro a formato DD/MM/AA (ej: 24/11/26)
+const formatFecha = (dateStr, fallback = '-') => {
+    if (!dateStr) return fallback;
+    try {
+        const str = String(dateStr).trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const [, yyyy, mm, dd] = isoMatch;
+            return `${dd}/${mm}/${yyyy.slice(-2)}`;
+        }
+        const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+        if (usMatch) {
+            let [, p1, p2, yr] = usMatch;
+            let n1 = parseInt(p1, 10);
+            let n2 = parseInt(p2, 10);
+            let y = yr.length === 4 ? yr.slice(-2) : yr;
+            if (n1 > 12 && n2 <= 12) {
+                return `${String(n1).padStart(2, '0')}/${String(n2).padStart(2, '0')}/${y}`;
+            }
+            return `${String(n2).padStart(2, '0')}/${String(n1).padStart(2, '0')}/${y}`;
+        }
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return dateStr;
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const anio = String(d.getFullYear()).slice(-2);
+        return `${dia}/${mes}/${anio}`;
+    } catch {
+        return dateStr;
+    }
+};
+
+export default function DetalleOferta({
+    oferta = {},
+    yaPostulado = false,
+    postulacionActual = null,
+    postulantesVacante = [],
+}) {
     const { auth } = usePage().props;
     const [showModal, setShowModal] = useState(false);
 
@@ -38,7 +77,7 @@ export default function DetalleOferta({ oferta = {}, yaPostulado = false, postul
         <AppLayout>
             <Head title={`${oferta.titulo || 'Oferta'} - Bolsa de Trabajos`} />
 
-            <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
                 {/* Breadcrumbs */}
                 <div className="flex items-center gap-2 text-xs text-theme-text/60 mb-6">
                     <Link href={route('home')} className="hover:underline">Inicio</Link>
@@ -106,6 +145,123 @@ export default function DetalleOferta({ oferta = {}, yaPostulado = false, postul
                                 )}
                             </div>
                         </div>
+
+                        {/* SECCIÓN EXCLUSIVA DE SUPERVISIÓN: POSTULANTES Y PASANTÍAS DE ESTA VACANTE */}
+                        {(isDirector || isEmpresa) && (
+                            <div id="supervision-postulantes" className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-5 animate-fade-in">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-theme-border/70 pb-4">
+                                    <div className="flex items-center gap-3">
+                                        <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 flex items-center justify-center shrink-0">
+                                            <UsersIcon className="w-5 h-5" />
+                                        </div>
+                                        <div>
+                                            <h2 className="text-lg font-black text-theme-text flex items-center gap-2">
+                                                <span>Postulantes & Estado de Desempeño</span>
+                                            </h2>
+                                            <p className="text-xs text-theme-text/60">
+                                                Supervisión de alumnos postulados a esta vacante específica y evaluación de pasantías.
+                                            </p>
+                                        </div>
+                                    </div>
+                                    <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-black bg-blue-600 text-white shadow-xs">
+                                        {postulantesVacante.length} {postulantesVacante.length === 1 ? 'postulante' : 'postulantes'}
+                                    </span>
+                                </div>
+
+                                {postulantesVacante.length > 0 ? (
+                                    <div className="overflow-x-auto">
+                                        <table className="w-full text-left text-xs text-theme-text">
+                                            <thead className="border-b border-theme-border text-theme-text/60 uppercase text-[10px] font-black">
+                                                <tr>
+                                                    <th className="py-3 px-3">Estudiante</th>
+                                                    <th className="py-3 px-3">Fecha</th>
+                                                    <th className="py-3 px-3">Etapa / Estado</th>
+                                                    <th className="py-3 px-3">Desempeño / Convalidación</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-theme-border/60">
+                                                {postulantesVacante.map((p) => {
+                                                    const evalEmp = p.evaluacion_empresa;
+                                                    return (
+                                                        <tr key={p.id} className="hover:bg-theme-bg/50 transition-colors">
+                                                            <td className="py-3.5 px-3">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
+                                                                        {p.estudiante?.user?.name ? p.estudiante.user.name.charAt(0) : 'E'}
+                                                                    </div>
+                                                                    <div>
+                                                                        <span className="font-extrabold text-theme-text block">
+                                                                            {p.estudiante?.user?.name || 'Estudiante'}
+                                                                        </span>
+                                                                        <span className="text-[11px] text-theme-text/60 block">
+                                                                            {p.estudiante?.carrera || 'Ingeniería'} • RU: {p.estudiante?.ru || '-'}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-3.5 px-3 text-theme-text/70 font-mono text-xs">
+                                                                {formatFecha(p.created_at)}
+                                                            </td>
+                                                            <td className="py-3.5 px-3 whitespace-nowrap">
+                                                                <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide uppercase whitespace-nowrap ${
+                                                                    p.estado === 'CONTRATADO'
+                                                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                                                        : p.estado === 'ENTREVISTA'
+                                                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300'
+                                                                        : p.estado === 'REVISION_CV' || p.estado === 'PRESELECCIONADO'
+                                                                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300'
+                                                                        : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-300'
+                                                                }`}>
+                                                                    {p.estado === 'CONTRATADO' ? '✓ Contratado (Pasante)' : p.estado}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3.5 px-3 min-w-[220px]">
+                                                                {p.estado === 'CONTRATADO' ? (
+                                                                    evalEmp ? (
+                                                                        <div className="space-y-1">
+                                                                            <div className="flex items-center gap-2">
+                                                                                <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[11px] whitespace-nowrap shrink-0">
+                                                                                    {evalEmp.calificacion_general} / 10
+                                                                                </span>
+                                                                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
+                                                                                    Evaluado por Tutor
+                                                                                </span>
+                                                                            </div>
+                                                                            {evalEmp.comentarios && (
+                                                                                <p className="text-[11px] text-theme-text/80 italic leading-relaxed">
+                                                                                    "{evalEmp.comentarios}"
+                                                                                </p>
+                                                                            )}
+                                                                        </div>
+                                                                    ) : (
+                                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
+                                                                            <ClockIcon className="w-3.5 h-3.5" />
+                                                                            <span>En pasantía (Informe pendiente)</span>
+                                                                        </span>
+                                                                    )
+                                                                ) : (
+                                                                    <span className="text-[11px] text-theme-text/50">
+                                                                        Proceso de selección
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <div className="p-8 text-center text-xs text-theme-text/60 rounded-2xl bg-theme-bg/60 border border-theme-border/60">
+                                        <UsersIcon className="w-8 h-8 mx-auto text-theme-text/30 mb-2" />
+                                        <p className="font-bold text-theme-text">No hay postulaciones registradas aún</p>
+                                        <p className="text-[11px] mt-0.5">
+                                            Cuando los estudiantes universitarios postulen a esta vacante, aparecerán listados aquí para la supervisión de Dirección.
+                                        </p>
+                                    </div>
+                                )}
+                            </div>
+                        )}
                     </div>
 
                     {/* COLUMNA LATERAL: ACCIONES SEGÚN ROL */}
@@ -158,12 +314,13 @@ export default function DetalleOferta({ oferta = {}, yaPostulado = false, postul
                                         >
                                             ← Volver a Supervisión de Vacantes
                                         </Link>
-                                        <Link
-                                            href={route('dashboard', { tab: 'pasantias' })}
-                                            className="w-full py-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-bold text-xs text-center transition-all block"
+                                        <a
+                                            href="#supervision-postulantes"
+                                            className="w-full py-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-bold text-xs text-center transition-all flex items-center justify-center gap-1.5"
                                         >
-                                            Ver Pasantías & Desempeño →
-                                        </Link>
+                                            <UsersIcon className="w-4 h-4 text-theme-text/70" />
+                                            <span>Ver Postulantes ({postulantesVacante.length}) ↓</span>
+                                        </a>
                                     </div>
                                 </div>
                             ) : isEmpresa ? (
@@ -206,6 +363,38 @@ export default function DetalleOferta({ oferta = {}, yaPostulado = false, postul
                                         Ver seguimiento en tu panel →
                                     </Link>
                                 </div>
+                            ) : isDirector ? (
+                                <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 space-y-2">
+                                    <div className="flex items-center gap-2 font-black text-xs">
+                                        <ShieldCheckIcon className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                                        <span>Modo Supervisión Institucional</span>
+                                    </div>
+                                    <p className="text-[11px] leading-relaxed text-blue-800/80 dark:text-blue-300/80">
+                                        Estás inspeccionando esta convocatoria con perfil de Dirección de Carrera para auditoría y seguimiento académico.
+                                    </p>
+                                    <Link
+                                        href={route('dashboard', { tab: 'ofertas' })}
+                                        className="inline-block pt-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                                    >
+                                        ← Volver a Supervisión de Vacantes
+                                    </Link>
+                                </div>
+                            ) : isEmpresa ? (
+                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 space-y-2">
+                                    <div className="flex items-center gap-2 font-black text-xs">
+                                        <BuildingOfficeIcon className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
+                                        <span>Vista Corporativa</span>
+                                    </div>
+                                    <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
+                                        Esta vacante se encuentra en el catálogo universitario. Gestiona tus ofertas y postulantes desde tu panel.
+                                    </p>
+                                    <Link
+                                        href={route('dashboard')}
+                                        className="inline-block pt-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                                    >
+                                        ← Volver al Panel de Empresa
+                                    </Link>
+                                </div>
                             ) : (
                                 <div>
                                     <h3 className="text-base font-black text-theme-text mb-4">¿Interesado en esta vacante?</h3>
@@ -230,7 +419,7 @@ export default function DetalleOferta({ oferta = {}, yaPostulado = false, postul
                             <div className="pt-4 border-t border-theme-border/70 space-y-2 text-xs text-theme-text/70">
                                 <p className="flex items-center gap-1.5">
                                     <CalendarDaysIcon className="w-4 h-4 text-theme-text/60" />
-                                    <span>Publicado: {new Date(oferta.created_at).toLocaleDateString()}</span>
+                                    <span>Publicado: {formatFecha(oferta.created_at)}</span>
                                 </p>
                                 <p className="flex items-center gap-1.5">
                                     <BuildingOfficeIcon className="w-4 h-4 text-theme-text/60" />

@@ -33,6 +33,38 @@ import Swal from 'sweetalert2';
 
 Chart.register(...registerables);
 
+// Formateador de fecha seguro a formato DD/MM/AA (ej: 09/12/26)
+const formatFecha = (dateStr, fallback = '-') => {
+    if (!dateStr) return fallback;
+    try {
+        const str = String(dateStr).trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const [, yyyy, mm, dd] = isoMatch;
+            return `${dd}/${mm}/${yyyy.slice(-2)}`;
+        }
+        const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+        if (usMatch) {
+            let [, p1, p2, yr] = usMatch;
+            let n1 = parseInt(p1, 10);
+            let n2 = parseInt(p2, 10);
+            let y = yr.length === 4 ? yr.slice(-2) : yr;
+            if (n1 > 12 && n2 <= 12) {
+                return `${String(n1).padStart(2, '0')}/${String(n2).padStart(2, '0')}/${y}`;
+            }
+            return `${String(n2).padStart(2, '0')}/${String(n1).padStart(2, '0')}/${y}`;
+        }
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return dateStr;
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const anio = String(d.getFullYear()).slice(-2);
+        return `${dia}/${mes}/${anio}`;
+    } catch {
+        return dateStr;
+    }
+};
+
 export default function Admin({
     metricas = {},
     bitacoras = [],
@@ -47,7 +79,49 @@ export default function Admin({
     pagosRecientes = [],
     initialTab = 'resumen',
 }) {
-    const [activeTab, setActiveTab] = useState(initialTab);
+    // Control de pestañas: 'resumen', 'bitacora', 'visitas', 'ofertas', 'pasantias', 'finanzas', 'todos'
+    const [activeTab, setActiveTab] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const urlParams = new URLSearchParams(window.location.search);
+            const t = urlParams.get('tab');
+            if (t) return t;
+        }
+        return initialTab || 'resumen';
+    });
+
+    useEffect(() => {
+        if (initialTab) {
+            setActiveTab(initialTab);
+        }
+    }, [initialTab]);
+
+    useEffect(() => {
+        const handleLocationChange = () => {
+            const urlParams = new URLSearchParams(window.location.search);
+            const t = urlParams.get('tab');
+            if (t) {
+                setActiveTab(t);
+            } else if (window.location.pathname === '/dashboard') {
+                setActiveTab('resumen');
+            }
+        };
+
+        handleLocationChange();
+        window.addEventListener('popstate', handleLocationChange);
+        return () => window.removeEventListener('popstate', handleLocationChange);
+    }, []);
+
+    const setTab = (tab) => {
+        setActiveTab(tab);
+        const url = new URL(window.location);
+        if (tab === 'resumen') {
+            url.searchParams.delete('tab');
+        } else {
+            url.searchParams.set('tab', tab);
+        }
+        window.history.replaceState({}, '', url);
+    };
+
     const [searchBitacora, setSearchBitacora] = useState('');
     const [filterAction, setFilterAction] = useState('TODOS');
     const [searchPasantia, setSearchPasantia] = useState('');
@@ -225,20 +299,6 @@ export default function Admin({
     const barInstance = useRef(null);
     const doughnutInstance = useRef(null);
 
-    // Sincronizar parámetro tab de URL
-    useEffect(() => {
-        const urlParams = new URLSearchParams(window.location.search);
-        const t = urlParams.get('tab');
-        if (t) setActiveTab(t);
-    }, []);
-
-    const setTab = (tab) => {
-        setActiveTab(tab);
-        const url = new URL(window.location);
-        url.searchParams.set('tab', tab);
-        window.history.replaceState({}, '', url);
-    };
-
     // Renderizar Gráficos Chart.js
     useEffect(() => {
         if (activeTab === 'resumen' || activeTab === 'todos') {
@@ -323,145 +383,30 @@ export default function Admin({
             <Head title="Panel de Dirección - Bolsa de Trabajos" />
 
             <div className="space-y-6 max-w-7xl mx-auto">
-                {/* ENCABEZADO Y SELECTOR DE PESTAÑAS */}
-                <div className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm space-y-4">
-                    <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-                        <div>
-                            <div className="flex items-center gap-2.5">
-                                <AcademicBuildingIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                                <h1 className="text-2xl font-black text-theme-text tracking-tight">Centro de Dirección y Control</h1>
-                            </div>
-                            <p className="text-xs text-theme-text/60 mt-0.5">
-                                Gestión de usuarios, demanda laboral por áreas, auditoría en tiempo real y flujo de tráfico web.
-                            </p>
+                {/* ENCABEZADO INSTITUCIONAL DE DIRECCIÓN */}
+                <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <div className="flex items-center gap-2.5">
+                            <AcademicBuildingIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
+                            <h1 className="text-2xl font-black text-theme-text tracking-tight">Centro de Dirección y Control</h1>
                         </div>
-
-                        <div className="flex items-center gap-2">
-                            <Link
-                                href={route('home')}
-                                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors flex items-center gap-2"
-                            >
-                                <BriefcaseIcon className="w-4 h-4 text-theme-text/70" />
-                                <span>Ver Portal Público</span>
-                            </Link>
-                            <Link
-                                href={route('chat.index')}
-                                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-blue-600 text-white hover:bg-blue-700 transition-colors shadow-sm flex items-center gap-2"
-                            >
-                                <ChatBubbleIcon className="w-4 h-4 text-white" />
-                                <span>Sala Entrevistas</span>
-                            </Link>
-                        </div>
+                        <p className="text-xs text-theme-text/60 mt-0.5">
+                            Supervisión de empleabilidad, validación de pasantías, auditoría en tiempo real y métricas institucionales.
+                        </p>
                     </div>
 
-                    {/* SELECTOR DE PESTAÑAS (TABS) */}
-                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-theme-border/60">
-                        <button
-                            type="button"
-                            onClick={() => setTab('resumen')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'resumen'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <ChartBarIcon className="w-4 h-4" />
-                            <span>Resumen & Gráficos</span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('bitacora')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'bitacora'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <ShieldCheckIcon className="w-4 h-4" />
-                            <span>Bitácora & Seguridad</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-400 font-mono">
-                                {bitacoras?.length || 0}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('visitas')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'visitas'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <ArrowTrendingUpIcon className="w-4 h-4" />
-                            <span>Métricas de Tráfico</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-blue-500/20 text-blue-400 font-mono">
-                                {totalVisitasGlobal}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('ofertas')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'ofertas'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <BriefcaseIcon className="w-4 h-4" />
-                            <span>Vacantes</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-amber-500/20 text-amber-400 font-mono">
-                                {ofertasRecientes?.length || 0}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('pasantias')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'pasantias'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <AcademicCapIcon className="w-4 h-4" />
-                            <span>Pasantías & Desempeño</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-purple-500/20 text-purple-400 font-mono font-bold">
-                                {pasantias?.length || 0}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('finanzas')}
-                            className={`px-4 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-2 cursor-pointer ${
-                                activeTab === 'finanzas'
-                                    ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
-                                    : 'text-theme-text/70 bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5'
-                            }`}
-                        >
-                            <BuildingOfficeIcon className="w-4 h-4" />
-                            <span>Empresas & Finanzas</span>
-                            <span className="px-1.5 py-0.2 rounded-full text-[10px] bg-emerald-500/20 text-emerald-400 font-mono font-bold">
-                                {metricasFinancieras?.total_empresas || empresasFinanzas?.length || 0}
-                            </span>
-                        </button>
-
-                        <button
-                            type="button"
-                            onClick={() => setTab('todos')}
-                            className={`px-3.5 py-2 rounded-xl text-xs font-bold transition-all duration-200 flex items-center gap-1.5 ml-auto cursor-pointer ${
-                                activeTab === 'todos'
-                                    ? 'bg-indigo-600 text-white shadow-md'
-                                    : 'text-theme-text/50 hover:text-theme-text bg-theme-bg border border-theme-border'
-                            }`}
-                            title="Ver todas las secciones a la vez"
-                        >
-                            <QueueListIcon className="w-4 h-4" />
-                            <span>Vista Completa</span>
-                        </button>
+                    <div className="flex items-center gap-2.5">
+                        <div className="p-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text flex items-center gap-3">
+                            <ShieldCheckIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />
+                            <div className="text-xs">
+                                <span className="font-extrabold block text-theme-text leading-tight">
+                                    Dirección de Carrera
+                                </span>
+                                <span className="text-theme-text/60 text-[10px] font-mono">
+                                    Supervisión & Acreditación Institucional
+                                </span>
+                            </div>
+                        </div>
                     </div>
                 </div>
 
@@ -1023,7 +968,7 @@ export default function Admin({
                                                                         "{evalEmp.comentarios}"
                                                                     </p>
                                                                     <span className="text-[10px] text-theme-text/50 block mt-1.5 font-medium">
-                                                                        Evaluado por: <strong>{evalEmp.evaluador_nombre}</strong> ({evalEmp.evaluador_cargo}) • {evalEmp.fecha_evaluacion}
+                                                                        Evaluado por: <strong>{evalEmp.evaluador_nombre}</strong> ({evalEmp.evaluador_cargo}) • {formatFecha(evalEmp.fecha_evaluacion)}
                                                                     </span>
                                                                 </div>
                                                             </div>
@@ -1101,13 +1046,16 @@ export default function Admin({
                                                                         "{evalEst.comentarios}"
                                                                     </p>
                                                                     <span className="text-[10px] text-theme-text/50 block mt-1.5 font-medium">
-                                                                        Enviado por: {pas.estudiante?.user?.name} • {evalEst.fecha_evaluacion}
+                                                                        Enviado por: {pas.estudiante?.user?.name} • {formatFecha(evalEst.fecha_evaluacion)}
                                                                     </span>
                                                                 </div>
                                                             </div>
                                                         ) : (
                                                             <div className="py-8 text-center text-xs text-theme-text/50">
-                                                                <p className="font-semibold text-slate-500">⏳ Feedback del Estudiante Pendiente</p>
+                                                                <p className="font-semibold text-slate-500 inline-flex items-center gap-1.5 justify-center">
+                                                                    <ClockIcon className="w-4 h-4" />
+                                                                    <span>Feedback del Estudiante Pendiente</span>
+                                                                </p>
                                                                 <span className="text-[11px] text-theme-text/50 mt-1 block">
                                                                     El estudiante aún no ha enviado su encuesta confidencial de experiencia.
                                                                 </span>
@@ -1271,7 +1219,7 @@ export default function Admin({
                                                         </span>
                                                         {ultSub?.fecha_fin && (
                                                             <span className="block text-[10px] text-theme-text/50 mt-0.5">
-                                                                Vence: {new Date(ultSub.fecha_fin).toLocaleDateString()}
+                                                                Vence: {formatFecha(ultSub.fecha_fin)}
                                                             </span>
                                                         )}
                                                     </td>
@@ -1389,7 +1337,7 @@ export default function Admin({
                                                         </span>
                                                     </td>
                                                     <td className="py-3 px-3 text-theme-text/60">
-                                                        {p.fecha_pago ? new Date(p.fecha_pago).toLocaleDateString() : (p.created_at ? new Date(p.created_at).toLocaleDateString() : 'Hoy')}
+                                                        {formatFecha(p.fecha_pago || p.created_at, 'Hoy')}
                                                     </td>
                                                     <td className="py-3 px-3 text-right">
                                                         <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
@@ -1473,7 +1421,7 @@ export default function Admin({
                                         </p>
                                         <div className="text-[10px] text-emerald-800 dark:text-emerald-400 pt-1 border-t border-emerald-200/50 flex justify-between">
                                             <span>Tutor: {selectedFichaPasantia.evaluacion_empresa.evaluador_nombre} ({selectedFichaPasantia.evaluacion_empresa.evaluador_cargo})</span>
-                                            <span>Fecha: {selectedFichaPasantia.evaluacion_empresa.fecha_evaluacion}</span>
+                                            <span>Fecha: {formatFecha(selectedFichaPasantia.evaluacion_empresa.fecha_evaluacion)}</span>
                                         </div>
                                     </div>
                                 ) : (

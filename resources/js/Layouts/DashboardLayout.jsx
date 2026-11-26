@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage } from '@inertiajs/react';
 import AudienceSwitcher from '../Components/AudienceSwitcher';
 import Dropdown from '../Components/Dropdown';
 import {
@@ -13,6 +13,7 @@ import {
     ShieldCheckIcon,
     GlobeAltIcon,
     UserIcon,
+    ArrowTrendingUpIcon,
 } from '../Components/Icons';
 import Swal from 'sweetalert2';
 
@@ -74,7 +75,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
             return currentPath === '/dashboard' && (currentQuery === tabParam || (!currentQuery && (tabParam === 'resumen' || tabParam === 'candidatos')));
         }
         if (item.ruta === '/dashboard') {
-            return currentPath === '/dashboard' && (!currentQuery || currentQuery === 'candidatos');
+            return currentPath === '/dashboard' && (!currentQuery || currentQuery === 'candidatos' || currentQuery === 'resumen');
         }
         return currentPath === item.ruta;
     };
@@ -84,8 +85,11 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         const name = (item.nombre || '').toLowerCase();
         const icon = item.icono || '';
 
-        if (slug.includes('postulacion') || name.includes('postulacion') || icon.includes('🎓')) {
+        if (slug.includes('pasantia') || name.includes('pasantía') || slug.includes('desempeño') || name.includes('desempeño') || slug.includes('postulacion') || name.includes('postulacion') || icon.includes('🎓')) {
             return <AcademicCapIcon className="w-5 h-5 shrink-0" />;
+        }
+        if (slug.includes('visita') || slug.includes('trafico') || name.includes('tráfico')) {
+            return <ArrowTrendingUpIcon className="w-5 h-5 shrink-0" />;
         }
         if (slug.includes('oferta') || slug.includes('vacante') || name.includes('vacante') || icon.includes('💼')) {
             return <BriefcaseIcon className="w-5 h-5 shrink-0" />;
@@ -96,7 +100,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         if (slug.includes('portal') || name.includes('portal') || icon.includes('🌐')) {
             return <GlobeAltIcon className="w-5 h-5 shrink-0" />;
         }
-        if (slug.includes('empresa') || name.includes('empresa') || icon.includes('🏢')) {
+        if (slug.includes('empresa') || name.includes('empresa') || slug.includes('finanza') || name.includes('finanza') || icon.includes('🏢')) {
             return <BuildingOfficeIcon className="w-5 h-5 shrink-0" />;
         }
         if (slug.includes('seguridad') || slug.includes('bitacora') || icon.includes('🛡️')) {
@@ -123,7 +127,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
             {/* ==================================================== */}
             <aside
                 className={`fixed lg:sticky top-0 h-screen z-50 flex flex-col justify-between transition-all duration-300 ease-in-out border-r border-theme-border bg-theme-card shadow-xl lg:shadow-none ${
-                    isCollapsed ? 'w-20' : 'w-64'
+                    isCollapsed ? 'w-20' : 'w-72'
                 } ${isMobileOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'}`}
             >
                 {/* CABECERA DEL SIDEBAR */}
@@ -236,17 +240,16 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                                 )}
                             </Link>
 
-                            <Link
-                                href={route('logout')}
-                                method="post"
-                                as="button"
+                            <button
+                                type="button"
+                                onClick={() => router.post(route('logout'))}
                                 className="p-2 rounded-xl text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 hover:text-red-700 transition-colors shrink-0 cursor-pointer"
                                 title="Cerrar Sesión"
                             >
                                 <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
                                 </svg>
-                            </Link>
+                            </button>
                         </div>
                     )}
                 </div>
@@ -328,15 +331,14 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                                 <span>Ver Portal Público</span>
                             </Link>
                             <div className="border-t border-theme-border my-1"></div>
-                            <Link
-                                href={route('logout')}
-                                method="post"
-                                as="button"
-                                className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-red-600 dark:text-red-400 font-bold hover:bg-red-50 dark:hover:bg-red-950/30"
+                            <button
+                                type="button"
+                                onClick={() => router.post(route('logout'))}
+                                className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-red-600 dark:text-red-400 font-bold hover:bg-red-50 dark:hover:bg-red-950/30 cursor-pointer"
                             >
                                 <ArrowRightOnRectangleIcon className="w-4 h-4" />
                                 <span>Cerrar Sesión</span>
-                            </Link>
+                            </button>
                         </Dropdown>
                     </div>
                 </header>

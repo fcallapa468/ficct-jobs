@@ -1,8 +1,40 @@
 import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
-import { ChatBubbleIcon } from '../../Components/Icons';
+import { ChatBubbleIcon, AcademicCapIcon, LockClosedIcon, CheckCircleIcon } from '../../Components/Icons';
 import Swal from 'sweetalert2';
+
+// Formateador de fecha seguro a formato DD/MM/AA (ej: 24/11/26)
+const formatFecha = (dateStr, fallback = '-') => {
+    if (!dateStr) return fallback;
+    try {
+        const str = String(dateStr).trim();
+        const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
+        if (isoMatch) {
+            const [, yyyy, mm, dd] = isoMatch;
+            return `${dd}/${mm}/${yyyy.slice(-2)}`;
+        }
+        const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+        if (usMatch) {
+            let [, p1, p2, yr] = usMatch;
+            let n1 = parseInt(p1, 10);
+            let n2 = parseInt(p2, 10);
+            let y = yr.length === 4 ? yr.slice(-2) : yr;
+            if (n1 > 12 && n2 <= 12) {
+                return `${String(n1).padStart(2, '0')}/${String(n2).padStart(2, '0')}/${y}`;
+            }
+            return `${String(n2).padStart(2, '0')}/${String(n1).padStart(2, '0')}/${y}`;
+        }
+        const d = new Date(dateStr);
+        if (isNaN(d.getTime())) return dateStr;
+        const dia = String(d.getDate()).padStart(2, '0');
+        const mes = String(d.getMonth() + 1).padStart(2, '0');
+        const anio = String(d.getFullYear()).slice(-2);
+        return `${dia}/${mes}/${anio}`;
+    } catch {
+        return dateStr;
+    }
+};
 
 const stagesList = [
     { key: 'POSTULADO', label: 'Postulado' },
@@ -247,12 +279,13 @@ export default function Estudiante({ estudiante = {}, misPostulaciones = [] }) {
                                                                     <h4 className="text-xs font-black text-emerald-950 dark:text-emerald-200">
                                                                         Calificaste tu experiencia en {p.oferta?.empresa?.nombre_comercial}
                                                                     </h4>
-                                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/60 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">
-                                                                        🔒 Privado para Dirección
+                                                                    <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/60 dark:bg-emerald-900/60 text-emerald-800 dark:text-emerald-200">
+                                                                        <LockClosedIcon className="w-3 h-3" />
+                                                                        <span>Privado para Dirección</span>
                                                                     </span>
                                                                 </div>
                                                                 <p className="text-[11px] text-emerald-800/80 dark:text-emerald-300/80 mt-0.5">
-                                                                    Tu informe confidencial fue registrado el {new Date(p.evaluacion_estudiante.fecha_evaluacion || p.evaluacion_estudiante.created_at).toLocaleDateString()}. La empresa no tiene acceso a esta calificación.
+                                                                    Tu informe confidencial fue registrado el {formatFecha(p.evaluacion_estudiante.fecha_evaluacion || p.evaluacion_estudiante.created_at)}. La empresa no tiene acceso a esta calificación.
                                                                 </p>
                                                             </div>
                                                         </div>
@@ -267,8 +300,8 @@ export default function Estudiante({ estudiante = {}, misPostulaciones = [] }) {
                                                 ) : (
                                                     <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-blue-500/10 to-indigo-500/15 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                         <div className="flex items-center gap-3">
-                                                            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white text-lg flex items-center justify-center shrink-0 shadow-xs">
-                                                                🎓
+                                                            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                                                <AcademicCapIcon className="w-5 h-5 text-white" />
                                                             </div>
                                                             <div>
                                                                 <div className="flex items-center gap-2">
