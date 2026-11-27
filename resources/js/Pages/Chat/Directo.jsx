@@ -79,9 +79,11 @@ export default function Directo({ otroUser = {}, mensajes = [] }) {
         ? `${otroUser.empresa.sector_industrial || 'Sector Empresarial'} • Rep: ${otroUser.empresa.representante_legal || otroUser.name}`
         : (otroUser.rol_nombre === 'DIRECTOR' ? 'Dirección de Carrera - FICCT UAGRM' : otroUser.email);
 
-    const insertTemplate = (text) => {
-        setData('mensaje', text);
-    };
+    const isDirector =
+        currentUser?.rol_id === 1 ||
+        currentUser?.rol_nombre === 'DIRECTOR' ||
+        currentUser?.rol_id === 2 ||
+        currentUser?.rol_nombre === 'SECRETARIA';
 
     return (
         <DashboardLayout
@@ -130,16 +132,18 @@ export default function Directo({ otroUser = {}, mensajes = [] }) {
                         </div>
                     </div>
 
-                    {/* Botón Generador de Google Meet Institucional */}
-                    <button
-                        onClick={generarMeet}
-                        disabled={processingMeet}
-                        className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
-                        title="Crear enlace de reunión institucional en Google Meet"
-                    >
-                        <VideoCameraIcon className="w-4 h-4 text-blue-100" />
-                        <span className="hidden sm:inline">Generar Google Meet</span>
-                    </button>
+                    {/* Botón Generador de Google Meet Institucional (Solo Dirección de Carrera) */}
+                    {isDirector && (
+                        <button
+                            onClick={generarMeet}
+                            disabled={processingMeet}
+                            className="px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center gap-1.5 shadow-sm transition-all disabled:opacity-50 cursor-pointer"
+                            title="Crear enlace de reunión institucional en Google Meet"
+                        >
+                            <VideoCameraIcon className="w-4 h-4 text-blue-100" />
+                            <span className="hidden sm:inline">Generar Google Meet</span>
+                        </button>
+                    )}
                 </div>
 
                 {/* BANNER INSTITUCIONAL OFICIAL */}
@@ -162,33 +166,8 @@ export default function Directo({ otroUser = {}, mensajes = [] }) {
                             </div>
                             <h3 className="text-sm font-bold text-theme-text">Inicio de Conversación Institucional</h3>
                             <p className="text-xs text-theme-text/60 max-w-sm mx-auto">
-                                Este es el primer contacto directo entre la Dirección de Carrera y {displayName}. Envía un mensaje o programa una videollamada para coordinar convenios o seguimiento.
+                                Canal de comunicación oficial con {displayName}. Escribe tu mensaje abajo para iniciar la conversación.
                             </p>
-                            {/* Plantillas de inicio rápido */}
-                            <div className="flex flex-wrap justify-center gap-2 pt-2 max-w-md mx-auto">
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        insertTemplate(
-                                            `Estimado/a ${otroUser.empresa?.representante_legal || displayName}, le saluda la Dirección de Carrera. Quisiéramos coordinar una breve reunión para formalizar el convenio de pasantías universitarias.`
-                                        )
-                                    }
-                                    className="px-3 py-1.5 rounded-xl bg-theme-card border border-theme-border text-[11px] font-semibold text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                                >
-                                    📋 Convenio de Pasantías
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() =>
-                                        insertTemplate(
-                                            `Estimado/a ${otroUser.empresa?.representante_legal || displayName}, nos ponemos en contacto para consultar sobre el desempeño y seguimiento de los estudiantes de la FICCT en su empresa.`
-                                        )
-                                    }
-                                    className="px-3 py-1.5 rounded-xl bg-theme-card border border-theme-border text-[11px] font-semibold text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
-                                >
-                                    🎓 Seguimiento de Pasantes
-                                </button>
-                            </div>
                         </div>
                     ) : (
                         mensajes.map((msg) => {

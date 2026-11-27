@@ -19,6 +19,10 @@ class User extends Authenticatable
         'email',
         'password',
         'telefono',
+        'cargo',
+        'fecha_nacimiento',
+        'linkedin_url',
+        'bio',
         'foto_perfil',
         'estado',
         'google_id',
@@ -32,6 +36,7 @@ class User extends Authenticatable
 
     protected $casts = [
         'email_verified_at' => 'datetime',
+        'fecha_nacimiento' => 'date',
         'password' => 'hashed',
     ];
 
@@ -40,9 +45,15 @@ class User extends Authenticatable
     public function getAvatarUrlAttribute()
     {
         if ($this->foto_perfil) {
-            return $this->foto_perfil;
+            if (str_starts_with($this->foto_perfil, 'http://') || str_starts_with($this->foto_perfil, 'https://')) {
+                return $this->foto_perfil;
+            }
+            $relativePath = str_replace('/storage/', '', $this->foto_perfil);
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($relativePath) || file_exists(public_path($this->foto_perfil))) {
+                return $this->foto_perfil;
+            }
         }
-        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name) . '&color=1e40af&background=dbeafe';
+        return 'https://ui-avatars.com/api/?name=' . urlencode($this->name) . '&color=1e40af&background=dbeafe&bold=true';
     }
 
     public function getRolNombreAttribute()

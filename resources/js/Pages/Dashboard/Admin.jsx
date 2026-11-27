@@ -69,17 +69,22 @@ export default function Admin({
     metricas = {},
     bitacoras = [],
     visitasPaginas = [],
+    metricasEmpleos = [],
+    metricasEstudiantes = [],
     graficoAreas = [],
     graficoPostulaciones = [],
     ofertasRecientes = [],
     pasantias = [],
     metricasPasantias = {},
     empresasFinanzas = [],
+    citasValidacion = [],
     metricasFinancieras = {},
     pagosRecientes = [],
+    estudiantesSeguimiento = [],
+    isSecretaria = false,
     initialTab = 'resumen',
 }) {
-    // Control de pestañas: 'resumen', 'bitacora', 'visitas', 'ofertas', 'pasantias', 'finanzas', 'todos'
+    // Control de pestañas: 'resumen', 'bitacora', 'visitas', 'ofertas', 'pasantias', 'finanzas', 'estudiantes', 'todos'
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
             const urlParams = new URLSearchParams(window.location.search);
@@ -88,6 +93,9 @@ export default function Admin({
         }
         return initialTab || 'resumen';
     });
+
+    const [subTabMetricas, setSubTabMetricas] = useState('empleos'); // 'empleos' | 'estudiantes' | 'paginas'
+    const [selectedEstudianteFicha, setSelectedEstudianteFicha] = useState(null);
 
     useEffect(() => {
         if (initialTab) {
@@ -103,6 +111,21 @@ export default function Admin({
                 setActiveTab(t);
             } else if (window.location.pathname === '/dashboard') {
                 setActiveTab('resumen');
+            }
+
+            const subtabParam = urlParams.get('subtab');
+            if (subtabParam === 'pendientes') {
+                setFiltroEmpresas('PENDIENTES');
+            }
+
+            // Si la URL solicita abrir la ficha de un estudiante (desde notificaciones)
+            const ruParam = urlParams.get('ru');
+            const estIdParam = urlParams.get('estudiante_id');
+            if (ruParam || estIdParam) {
+                const found = (estudiantesSeguimiento || []).find(
+                    (e) => String(e.registro_universitario) === String(ruParam) || String(e.id) === String(estIdParam)
+                );
+                if (found) setSelectedEstudianteFicha(found);
             }
         };
 
@@ -127,6 +150,27 @@ export default function Admin({
     const [searchPasantia, setSearchPasantia] = useState('');
     const [selectedFichaPasantia, setSelectedFichaPasantia] = useState(null);
 
+    // Módulo de Seguimiento de Estudiantes State
+    const [searchEstudiante, setSearchEstudiante] = useState('');
+    const [filtroEstadoEstudiante, setFiltroEstadoEstudiante] = useState('TODOS');
+    const [expandedEstudianteId, setExpandedEstudianteId] = useState(null);
+
+    const filteredEstudiantesSeguimiento = useMemo(() => {
+        let list = estudiantesSeguimiento || [];
+        if (filtroEstadoEstudiante !== 'TODOS') {
+            list = list.filter((e) => e.estado_laboral === filtroEstadoEstudiante);
+        }
+        if (!searchEstudiante.trim()) return list;
+        const q = searchEstudiante.toLowerCase().trim();
+        return list.filter((e) => {
+            const nom = e.nombre?.toLowerCase() || '';
+            const ru = e.registro_universitario?.toLowerCase() || '';
+            const car = e.carrera?.toLowerCase() || '';
+            const emp = e.pasantia_actual?.empresa?.toLowerCase() || '';
+            return nom.includes(q) || ru.includes(q) || car.includes(q) || emp.includes(q);
+        });
+    }, [estudiantesSeguimiento, filtroEstadoEstudiante, searchEstudiante]);
+
     // Módulo de Finanzas & Moderación State
     const [searchEmpresa, setSearchEmpresa] = useState('');
     const [selectedOfertaModerar, setSelectedOfertaModerar] = useState(null);
@@ -143,19 +187,91 @@ export default function Admin({
         motivo: '',
     });
     const [savingModerarEmpresa, setSavingModerarEmpresa] = useState(false);
+    const [filtroEmpresas, setFiltroEmpresas] = useState(() => {
+        if (typeof window !== 'undefined') {
+            const p = new URLSearchParams(window.location.search).get('subtab');
+            if (p === 'pendientes') return 'PENDIENTES';
+        }
+        return 'TODAS';
+    }); // 'TODAS', 'PENDIENTES', 'VERIFICADAS'
 
     const filteredEmpresas = useMemo(() => {
         if (!empresasFinanzas) return [];
-        if (!searchEmpresa.trim()) return empresasFinanzas;
+        let list = empresasFinanzas;
+        if (filtroEmpresas === 'PENDIENTES') {
+            list = list.filter((e) => !e.verificada);
+        } else if (filtroEmpresas === 'VERIFICADAS') {
+            list = list.filter((e) => e.verificada);
+        }
+        if (!searchEmpresa.trim()) return list;
         const q = searchEmpresa.toLowerCase();
-        return empresasFinanzas.filter((e) => {
+        return list.filter((e) => {
             const nom = e.nombre_comercial?.toLowerCase() || '';
             const raz = e.razon_social?.toLowerCase() || '';
             const nit = e.nit?.toLowerCase() || '';
             const sec = e.sector_industrial?.toLowerCase() || '';
             return nom.includes(q) || raz.includes(q) || nit.includes(q) || sec.includes(q);
         });
-    }, [empresasFinanzas, searchEmpresa]);
+    }, [empresasFinanzas, searchEmpresa, filtroEmpresas]);
+
+    const filteredCitas = useMemo(() => {
+        if (!citasValidacion) return [];
+        let list = citasValidacion;
+        if (filtroEmpresas === 'PENDIENTES') {
+            list = list.filter((c) => c.estado === 'PENDIENTE');
+        } else if (filtroEmpresas === 'VERIFICADAS') {
+            list = list.filter((c) => c.estado === 'APROBADA' || c.estado === 'ATENDIDA');
+        }
+        if (!searchEmpresa.trim()) return list;
+        const q = searchEmpresa.toLowerCase();
+        return list.filter((c) => {
+            const nom = c.empresa_nombre?.toLowerCase() || '';
+            const rep = c.representante?.toLowerCase() || '';
+            const nit = c.nit?.toLowerCase() || '';
+            const email = c.email?.toLowerCase() || '';
+            return nom.includes(q) || rep.includes(q) || nit.includes(q) || email.includes(q);
+        });
+    }, [citasValidacion, searchEmpresa, filtroEmpresas]);
+
+    const handleActualizarCita = (citaId, nuevoEstado) => {
+        Swal.fire({
+            title: `¿Confirmar: ${nuevoEstado}?`,
+            text: nuevoEstado === 'APROBADA'
+                ? 'La solicitud se marcará como acreditada/aprobada institucionalmente.'
+                : 'Se actualizará el estado de la solicitud.',
+            icon: nuevoEstado === 'APROBADA' ? 'success' : 'question',
+            showCancelButton: true,
+            confirmButtonText: 'Sí, confirmar',
+            cancelButtonText: 'Cancelar',
+            confirmButtonColor: nuevoEstado === 'APROBADA' ? '#10b981' : '#ef4444',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.patch(
+                    route('dashboard.citas.estado', citaId),
+                    { estado: nuevoEstado },
+                    {
+                        preserveScroll: true,
+                        onSuccess: () => {
+                            Swal.fire({
+                                icon: 'success',
+                                title: 'Solicitud Actualizada',
+                                text: `La solicitud fue marcada como ${nuevoEstado}.`,
+                                timer: 2000,
+                                showConfirmButton: false,
+                            });
+                        },
+                        onError: (err) => {
+                            Swal.fire({
+                                icon: 'error',
+                                title: 'Error',
+                                text: Object.values(err)[0] || 'No se pudo actualizar la solicitud.',
+                            });
+                        },
+                    }
+                );
+            }
+        });
+    };
 
     const openModerarOferta = (oferta) => {
         setSelectedOfertaModerar(oferta);
@@ -203,23 +319,27 @@ export default function Admin({
     };
 
     const toggleVerificarEmpresa = (empresa) => {
-        const accionTxt = empresa.verificada ? 'desmarcar la verificación de' : 'acreditar y verificar oficialmente a';
+        const esParaAcreditar = !empresa.verificada;
         Swal.fire({
-            title: `¿Confirmar Acreditación?`,
-            text: `¿Estás seguro de que deseas ${accionTxt} "${empresa.nombre_comercial}"?`,
+            title: esParaAcreditar ? '¿Acreditar Empresa Oficialmente?' : '¿Desmarcar Verificación?',
+            text: esParaAcreditar
+                ? `Al acreditar a "${empresa.nombre_comercial}", su cuenta quedará habilitada para publicar y sus vacantes preliminares se publicarán automáticamente para los estudiantes.`
+                : `¿Estás seguro de desmarcar la verificación de "${empresa.nombre_comercial}"?`,
             icon: 'question',
             showCancelButton: true,
-            confirmButtonText: 'Sí, confirmar',
+            confirmButtonText: esParaAcreditar ? '✓ Sí, Acreditar Empresa' : 'Sí, desverificar',
             cancelButtonText: 'Cancelar',
-            confirmButtonColor: '#2563eb',
+            confirmButtonColor: esParaAcreditar ? '#10b981' : '#ef4444',
         }).then((result) => {
             if (result.isConfirmed) {
                 router.post(route('dashboard.empresas.verificar', empresa.id), {}, {
                     onSuccess: () => {
                         Swal.fire({
                             icon: 'success',
-                            title: 'Estado Actualizado',
-                            text: `Acreditación de ${empresa.nombre_comercial} modificada con éxito.`,
+                            title: esParaAcreditar ? '¡Empresa Acreditada!' : 'Estado Actualizado',
+                            text: esParaAcreditar
+                                ? `${empresa.nombre_comercial} ha sido acreditada y sus vacantes ya están visibles en el catálogo universitario.`
+                                : `Acreditación de ${empresa.nombre_comercial} modificada con éxito.`,
                             confirmButtonColor: '#2563eb',
                         });
                     },
@@ -378,38 +498,16 @@ export default function Admin({
         return visitasPaginas?.reduce((acc, curr) => acc + (parseInt(curr.visitas) || 0), 0) || 0;
     }, [visitasPaginas]);
 
+    const panelTitle = isSecretaria ? 'Panel de Secretaría Académica' : 'Panel de Dirección';
+    const panelSubtitle = isSecretaria
+        ? 'Gestión Operativa de Convocatorias, Seguimiento y Verificación de Estudiantes'
+        : 'Supervisión Integral de Empleabilidad, Seguridad y Métricas';
+
     return (
-        <DashboardLayout title="Panel de Dirección" subtitle="Supervisión Integral de Empleabilidad, Seguridad y Métricas">
-            <Head title="Panel de Dirección - Bolsa de Trabajos" />
+        <DashboardLayout title={panelTitle} subtitle={panelSubtitle}>
+            <Head title={`${panelTitle} - Bolsa de Trabajos`} />
 
             <div className="space-y-6 max-w-7xl mx-auto">
-                {/* ENCABEZADO INSTITUCIONAL DE DIRECCIÓN */}
-                <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
-                    <div>
-                        <div className="flex items-center gap-2.5">
-                            <AcademicBuildingIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                            <h1 className="text-2xl font-black text-theme-text tracking-tight">Centro de Dirección y Control</h1>
-                        </div>
-                        <p className="text-xs text-theme-text/60 mt-0.5">
-                            Supervisión de empleabilidad, validación de pasantías, auditoría en tiempo real y métricas institucionales.
-                        </p>
-                    </div>
-
-                    <div className="flex items-center gap-2.5">
-                        <div className="p-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text flex items-center gap-3">
-                            <ShieldCheckIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0" />
-                            <div className="text-xs">
-                                <span className="font-extrabold block text-theme-text leading-tight">
-                                    Dirección de Carrera
-                                </span>
-                                <span className="text-theme-text/60 text-[10px] font-mono">
-                                    Supervisión & Acreditación Institucional
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
                 {/* ==================================================== */}
                 {/* SECCIÓN 1: RESUMEN EJECUTIVO & GRÁFICOS (TAB: resumen) */}
                 {/* ==================================================== */}
@@ -622,65 +720,287 @@ export default function Admin({
                             </table>
                         </div>
                     </div>
-                )}{/* ==================================================== */}
-                {/* SECCIÓN 3: TRÁFICO Y VISITAS (TAB: visitas) */}
+                )}
+                {/* ==================================================== */}
+                {/* SECCIÓN 3: TRÁFICO Y MÉTRICAS DE CONVERSIÓN (TAB: visitas) */}
                 {/* ==================================================== */}
                 {(activeTab === 'visitas' || activeTab === 'todos') && (
-                    <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5">
-                        <div className="flex items-center justify-between">
+                    <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-6">
+                        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-theme-border pb-4">
                             <div>
                                 <div className="flex items-center gap-2">
                                     <div className="w-8 h-8 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center">
                                         <ArrowTrendingUpIcon className="w-5 h-5" />
                                     </div>
-                                    <h3 className="text-lg font-black text-theme-text">Métricas de Tráfico y Visitas por Página</h3>
+                                    <h3 className="text-lg font-black text-theme-text">Métricas de Conversión y Tráfico Focalizado</h3>
                                 </div>
                                 <p className="text-xs text-theme-text/60 mt-0.5">
-                                    Conteo persistente de tráfico acumulado en cada sección web del sistema.
+                                    Supervisión de atracción de talento: comparativa de visitas vs postulaciones por vacante y visualizaciones de perfiles estudiantiles.
                                 </p>
                             </div>
 
-                            <div className="px-4 py-2 rounded-2xl bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-600/20 text-xs font-bold">
-                                Total General: <strong className="text-sm font-mono">{totalVisitasGlobal}</strong> visitas
+                            {/* Selector de sub-vistas de métricas */}
+                            <div className="flex items-center gap-1.5 p-1 bg-theme-bg border border-theme-border rounded-2xl">
+                                <button
+                                    type="button"
+                                    onClick={() => setSubTabMetricas('empleos')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                        subTabMetricas === 'empleos'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5'
+                                    }`}
+                                >
+                                    💼 Empleos ({metricasEmpleos.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSubTabMetricas('estudiantes')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                        subTabMetricas === 'estudiantes'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5'
+                                    }`}
+                                >
+                                    🎓 Perfiles Alumnos ({metricasEstudiantes.length})
+                                </button>
+                                <button
+                                    type="button"
+                                    onClick={() => setSubTabMetricas('paginas')}
+                                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all cursor-pointer ${
+                                        subTabMetricas === 'paginas'
+                                            ? 'bg-blue-600 text-white shadow-xs'
+                                            : 'text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5'
+                                    }`}
+                                >
+                                    🌐 Tráfico Web
+                                </button>
                             </div>
                         </div>
 
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-                            {visitasPaginas.map((vp) => (
-                                <div
-                                    key={vp.id}
-                                    className="p-4 rounded-2xl bg-theme-bg border border-theme-border flex flex-col justify-between space-y-3 hover:border-blue-500/40 transition-colors"
-                                >
-                                    <div>
-                                        <span className="text-xs font-black text-theme-text/70 truncate block" title={vp.pagina}>
-                                            {vp.pagina}
-                                        </span>
-                                        <p className="text-2xl font-black text-theme-text mt-1">
-                                            {vp.visitas}{' '}
-                                            <span className="text-xs font-normal text-theme-text/50">visitas</span>
-                                        </p>
-                                    </div>
+                        {/* SUB-VISTA A: MÉTRICAS DE EMPLEOS (VISITAS VS POSTULACIONES) */}
+                        {subTabMetricas === 'empleos' && (
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between text-xs text-theme-text/60">
+                                    <span>Tarjetas de rendimiento de convocatorias: visitas totales vs postulaciones registradas</span>
+                                    <span className="font-bold text-theme-text">{metricasEmpleos.length} vacantes analizadas</span>
+                                </div>
 
-                                    {/* Barra de progreso relativo */}
-                                    <div className="space-y-1">
-                                        <div className="w-full bg-theme-border/60 rounded-full h-1.5 overflow-hidden">
+                                <div className="space-y-4">
+                                    {metricasEmpleos.length > 0 ? (
+                                        metricasEmpleos.map((emp) => (
                                             <div
-                                                className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
-                                                style={{
-                                                    width: `${Math.min(
-                                                        100,
-                                                        Math.round(((parseInt(vp.visitas) || 0) / (totalVisitasGlobal || 1)) * 100)
-                                                    )}%`,
-                                                }}
-                                            />
-                                        </div>
-                                        <span className="text-[10px] text-theme-text/50 block truncate">
-                                            Último ingreso: {new Date(vp.ultima_visita).toLocaleString()}
-                                        </span>
+                                                key={emp.id}
+                                                className="p-5 rounded-3xl bg-theme-bg/60 border border-theme-border hover:border-blue-500/40 transition-all flex flex-col lg:flex-row items-start lg:items-center justify-between gap-5 group"
+                                            >
+                                                {/* IZQUIERDA: EMPRESA, TÍTULO Y BADGES */}
+                                                <div className="flex items-start gap-4 flex-1">
+                                                    <img
+                                                        src={
+                                                            emp.empresa_logo ||
+                                                            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                                emp.empresa
+                                                            )}&background=0284c7&color=fff&bold=true`
+                                                        }
+                                                        alt="Logo"
+                                                        className="w-12 h-12 rounded-2xl object-cover border border-theme-border shrink-0 shadow-xs"
+                                                        onError={(e) => {
+                                                            e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                                emp.empresa
+                                                            )}&background=0284c7&color=fff&bold=true`;
+                                                        }}
+                                                    />
+
+                                                    <div className="space-y-1">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            <span className="text-xs font-black text-theme-text/80">
+                                                                {emp.empresa}
+                                                            </span>
+                                                            <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-theme-card border border-theme-border text-theme-text/70">
+                                                                {emp.area}
+                                                            </span>
+                                                            <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                                                {emp.modalidad}
+                                                            </span>
+
+                                                            {/* ESTADO DE VISIBILIDAD / AUTO-HIDE */}
+                                                            {emp.estado_visibilidad === 'OCULTA' ? (
+                                                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-slate-200 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-300 dark:border-slate-700 flex items-center gap-1">
+                                                                    <span>🔒 Oculta (Cupo Lleno / Vencida)</span>
+                                                                </span>
+                                                            ) : (
+                                                                <span className="text-[10px] font-black px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1">
+                                                                    <span>✓ Visible en Portal</span>
+                                                                </span>
+                                                            )}
+                                                        </div>
+
+                                                        <Link
+                                                            href={route('ofertas.show', emp.id)}
+                                                            className="text-base font-black text-theme-text group-hover:text-blue-600 transition-colors block leading-tight"
+                                                        >
+                                                            {emp.titulo}
+                                                        </Link>
+
+                                                        <div className="flex items-center gap-3 text-xs text-theme-text/60">
+                                                            <span>Cupo: <strong>{emp.vacantes_ocupadas} de {emp.vacantes_totales}</strong> contratados</span>
+                                                            <span>•</span>
+                                                            <span>Vigencia: {formatFecha(emp.fecha_cierre)}</span>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
+                                                {/* CENTRO: MÉTRICAS DE TRÁFICO & CONVERSIÓN */}
+                                                <div className="grid grid-cols-3 gap-3 w-full lg:w-auto p-3 rounded-2xl bg-theme-card border border-theme-border shrink-0 text-center">
+                                                    <div className="px-2">
+                                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Visitas</span>
+                                                        <span className="text-lg font-black text-theme-text">{emp.visitas}</span>
+                                                    </div>
+                                                    <div className="px-2 border-x border-theme-border">
+                                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Postulaciones</span>
+                                                        <span className="text-lg font-black text-blue-600 dark:text-blue-400">{emp.postulaciones_count}</span>
+                                                    </div>
+                                                    <div className="px-2">
+                                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Conversión</span>
+                                                        <span className="text-lg font-black text-emerald-600 dark:text-emerald-400">{emp.tasa_conversion}%</span>
+                                                    </div>
+                                                </div>
+
+                                                {/* DERECHA: BOTÓN IR A LA VACANTE */}
+                                                <div className="w-full lg:w-auto flex justify-end shrink-0">
+                                                    <Link
+                                                        href={route('ofertas.show', emp.id)}
+                                                        className="w-full lg:w-auto px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-xs flex items-center justify-center gap-1.5"
+                                                    >
+                                                        <span>Ver Publicación</span>
+                                                        <span>→</span>
+                                                    </Link>
+                                                </div>
+                                            </div>
+                                        ))
+                                    ) : (
+                                        <p className="text-xs text-theme-text/50 italic py-6 text-center">No hay empleos registrados aún.</p>
+                                    )}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* SUB-VISTA B: MÉTRICAS DE PERFILES DE ESTUDIANTES */}
+                        {subTabMetricas === 'estudiantes' && (
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between text-xs text-theme-text/60">
+                                    <span>Visualizaciones de hojas de vida y perfiles de candidatos por reclutadores</span>
+                                    <span className="font-bold text-theme-text">{metricasEstudiantes.length} candidatos</span>
+                                </div>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                                    {metricasEstudiantes.map((est) => {
+                                        const estCompleto = (estudiantesSeguimiento || []).find((e) => e.id === est.id);
+                                        return (
+                                            <div
+                                                key={est.id}
+                                                className="p-5 rounded-3xl bg-theme-bg/60 border border-theme-border flex flex-col justify-between space-y-4 hover:border-blue-500/40 transition-all"
+                                            >
+                                                <div className="flex items-start gap-3">
+                                                    <img
+                                                        src={est.foto_perfil}
+                                                        alt="Avatar"
+                                                        className="w-12 h-12 rounded-2xl object-cover border border-theme-border shrink-0 shadow-xs"
+                                                    />
+                                                    <div className="space-y-0.5 flex-1">
+                                                        <h4 className="font-extrabold text-sm text-theme-text leading-tight">
+                                                            {est.nombre}
+                                                        </h4>
+                                                        <p className="text-[11px] text-theme-text/60">
+                                                            {est.carrera} • Sem. {est.semestre}
+                                                        </p>
+                                                        <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 font-bold">
+                                                            RU: {est.ru}
+                                                        </span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-2 text-center p-2.5 rounded-2xl bg-theme-card border border-theme-border">
+                                                    <div>
+                                                        <span className="text-[9px] uppercase font-bold text-theme-text/50 block">Vistas CV/Perfil</span>
+                                                        <span className="text-base font-black text-purple-600 dark:text-purple-400">{est.visitas_cv}</span>
+                                                    </div>
+                                                    <div className="border-l border-theme-border">
+                                                        <span className="text-[9px] uppercase font-bold text-theme-text/50 block">Postulaciones</span>
+                                                        <span className="text-base font-black text-blue-600 dark:text-blue-400">{est.postulaciones_count}</span>
+                                                    </div>
+                                                </div>
+
+                                                <div className="pt-1 flex items-center justify-between gap-2">
+                                                    {est.tiene_pasantia ? (
+                                                        <span className="text-[10px] font-bold text-emerald-600 dark:text-emerald-400 flex items-center gap-1">
+                                                            ✓ En Pasantía
+                                                        </span>
+                                                    ) : (
+                                                        <span className="text-[10px] text-theme-text/50">Buscando Pasantía</span>
+                                                    )}
+
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => setSelectedEstudianteFicha(estCompleto || est)}
+                                                        className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-xs cursor-pointer"
+                                                    >
+                                                        Ver Ficha 👤
+                                                    </button>
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* SUB-VISTA C: AUDITORÍA DE TRÁFICO POR PÁGINA WEB */}
+                        {subTabMetricas === 'paginas' && (
+                            <div className="space-y-4">
+                                <div className="flex items-center justify-between text-xs">
+                                    <span className="text-theme-text/60">Contador persistente de accesos por ruta HTTP:</span>
+                                    <div className="px-3 py-1 rounded-full bg-blue-600/10 text-blue-600 dark:text-blue-400 font-bold font-mono">
+                                        Total General: {totalVisitasGlobal} visitas
                                     </div>
                                 </div>
-                            ))}
-                        </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                                    {visitasPaginas.map((vp) => (
+                                        <div
+                                            key={vp.id}
+                                            className="p-4 rounded-2xl bg-theme-bg border border-theme-border flex flex-col justify-between space-y-3 hover:border-blue-500/40 transition-colors"
+                                        >
+                                            <div>
+                                                <span className="text-xs font-black text-theme-text/70 truncate block" title={vp.pagina}>
+                                                    {vp.pagina}
+                                                </span>
+                                                <p className="text-2xl font-black text-theme-text mt-1">
+                                                    {vp.visitas}{' '}
+                                                    <span className="text-xs font-normal text-theme-text/50">visitas</span>
+                                                </p>
+                                            </div>
+
+                                            <div className="space-y-1">
+                                                <div className="w-full bg-theme-border/60 rounded-full h-1.5 overflow-hidden">
+                                                    <div
+                                                        className="bg-blue-600 h-1.5 rounded-full transition-all duration-500"
+                                                        style={{
+                                                            width: `${Math.min(
+                                                                100,
+                                                                Math.round(((parseInt(vp.visitas) || 0) / (totalVisitasGlobal || 1)) * 100)
+                                                            )}%`,
+                                                        }}
+                                                    />
+                                                </div>
+                                                <span className="text-[10px] text-theme-text/50 block truncate">
+                                                    Último ingreso: {new Date(vp.ultima_visita).toLocaleString()}
+                                                </span>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
                     </div>
                 )}{/* ==================================================== */}
                 {/* SECCIÓN 4: VACANTES RECIENTES (TAB: ofertas) */}
@@ -711,7 +1031,7 @@ export default function Admin({
                                     <tr>
                                         <th className="py-3 px-3">Título de la Vacante</th>
                                         <th className="py-3 px-3">Empresa Empleadora</th>
-                                        <th className="py-3 px-3">Área Técnica</th>
+                                        <th className="py-3 px-3">Área</th>
                                         <th className="py-3 px-3">Modalidad / Salario</th>
                                         <th className="py-3 px-3">Estado</th>
                                         <th className="py-3 px-3 text-right">Acción</th>
@@ -1080,20 +1400,231 @@ export default function Admin({
 {/* ==================================================== */}
                 {/* SECCIÓN 6: EMPRESAS ALIADAS, SUSCRIPCIONES & CONTROL FINANCIERO (TAB: finanzas) */}
                 {/* ==================================================== */}
-                {(activeTab === 'finanzas' || activeTab === 'todos') && (
+                {/* ==================================================== */}
+                {/* SECCIÓN 6A: DIRECTORIO Y VALIDACIÓN DE EMPRESAS (TAB: empresas) */}
+                {/* ==================================================== */}
+                {(activeTab === 'empresas' || activeTab === 'todos') && (
+                    <div className="space-y-6">
+                        {/* BANNER DE EMPRESAS PENDIENTES DE ACREDITACIÓN */}
+                        {(empresasFinanzas && empresasFinanzas.filter((e) => !e.verificada).length > 0) && (
+                            <div className="p-4 sm:p-5 rounded-3xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-950 dark:text-amber-200 shadow-sm animate-fade-in flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div className="flex items-start sm:items-center gap-3.5">
+                                    <span className="p-3 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xl shrink-0">
+                                        🏢
+                                    </span>
+                                    <div>
+                                        <div className="flex items-center gap-2">
+                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white">
+                                                Nuevas Empresas Pendientes
+                                            </span>
+                                            <span className="text-xs font-semibold text-theme-text/60">
+                                                {empresasFinanzas.filter((e) => !e.verificada).length} empresa(s) requieren acreditación
+                                            </span>
+                                        </div>
+                                        <h4 className="text-sm font-black text-theme-text mt-1">
+                                            Empresas registradas pendientes de acreditación oficial
+                                        </h4>
+                                        <p className="text-xs text-theme-text/70 mt-0.5">
+                                            {empresasFinanzas.filter((e) => !e.verificada).length} cuenta(s) registrada(s) pendiente(s) de acreditación institucional.
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setFiltroEmpresas('PENDIENTES')}
+                                    className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                    Ver Pendientes ({empresasFinanzas.filter((e) => !e.verificada).length}) →
+                                </button>
+                            </div>
+                        )}
+
+                        {/* TABLA PRINCIPAL: DIRECTORIO DE EMPRESAS REGISTRADAS */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5">
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                                <div>
+                                    <h4 className="font-bold text-base text-theme-text">Directorio de Empresas</h4>
+                                    <p className="text-xs text-theme-text/60">Supervisa las empresas registradas y su acreditación institucional en la plataforma.</p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex items-center gap-1 p-1 bg-theme-bg border border-theme-border rounded-xl">
+                                        <button
+                                            type="button"
+                                            onClick={() => setFiltroEmpresas('TODAS')}
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                filtroEmpresas === 'TODAS'
+                                                    ? 'bg-blue-600 text-white shadow-xs'
+                                                    : 'text-theme-text/60 hover:text-theme-text'
+                                            }`}
+                                        >
+                                            Todas ({empresasFinanzas?.length || 0})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFiltroEmpresas('PENDIENTES')}
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                filtroEmpresas === 'PENDIENTES'
+                                                    ? 'bg-amber-500 text-white shadow-xs'
+                                                    : 'text-theme-text/60 hover:text-theme-text'
+                                            }`}
+                                        >
+                                            Pendientes ({empresasFinanzas ? empresasFinanzas.filter((e) => !e.verificada).length : 0})
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => setFiltroEmpresas('VERIFICADAS')}
+                                            className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                                                filtroEmpresas === 'VERIFICADAS'
+                                                    ? 'bg-emerald-600 text-white shadow-xs'
+                                                    : 'text-theme-text/60 hover:text-theme-text'
+                                            }`}
+                                        >
+                                            Aprobadas ({empresasFinanzas ? empresasFinanzas.filter((e) => e.verificada).length : 0})
+                                        </button>
+                                    </div>
+                                    <div className="relative w-full sm:w-60">
+                                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-theme-text/40">
+                                            <MagnifyingGlassIcon className="w-4 h-4" />
+                                        </span>
+                                        <input
+                                            type="text"
+                                            value={searchEmpresa}
+                                            onChange={(e) => setSearchEmpresa(e.target.value)}
+                                            placeholder="Buscar empresa, NIT, representante..."
+                                            className="w-full pl-9 pr-3 py-1.5 rounded-xl text-xs bg-theme-bg border border-theme-border text-theme-text placeholder-theme-text/40 focus:ring-1 focus:ring-blue-500 focus:outline-none transition-all"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SUB-BLOQUE: DIRECTORIO OFICIAL DE EMPRESAS REGISTRADAS */}
+                            <div className="space-y-3 pt-2">
+                                <div className="flex items-center justify-between">
+                                    <h5 className="text-xs font-black uppercase tracking-wider text-theme-text flex items-center gap-1.5">
+                                        <BuildingOfficeIcon className="w-4 h-4 text-blue-600" />
+                                        <span>Empresas Registradas en el Sistema ({filteredEmpresas.length})</span>
+                                    </h5>
+                                    <span className="text-[11px] text-theme-text/50">Cuentas creadas y perfiles empresariales</span>
+                                </div>
+
+                                <div className="overflow-x-auto border border-theme-border rounded-2xl">
+                                    <table className="w-full text-left text-xs">
+                                        <thead className="bg-theme-bg/60">
+                                            <tr className="border-b border-theme-border text-theme-text/60 uppercase text-[10px] font-extrabold tracking-wider">
+                                                <th className="py-2.5 px-3">Empresa / Razón Social</th>
+                                                <th className="py-2.5 px-3">NIT / Sector</th>
+                                                <th className="py-2.5 px-3">Plan Actual</th>
+                                                <th className="py-2.5 px-3">Acreditación</th>
+                                                <th className="py-2.5 px-3 text-right">Moderación</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-theme-border/60">
+                                            {filteredEmpresas.length > 0 ? (
+                                                filteredEmpresas.map((emp) => {
+                                                    const ultSub = emp.suscripciones && emp.suscripciones.length > 0 ? emp.suscripciones[emp.suscripciones.length - 1] : null;
+                                                    return (
+                                                        <tr key={emp.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                                                            <td className="py-3 px-3">
+                                                                <div className="flex items-center gap-2.5">
+                                                                    <img
+                                                                        src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`}
+                                                                        alt="Logo"
+                                                                        className="w-8 h-8 rounded-xl object-cover border border-theme-border shadow-xs shrink-0"
+                                                                    />
+                                                                    <div>
+                                                                        <strong className="text-theme-text font-bold block">{emp.nombre_comercial}</strong>
+                                                                        <span className="text-[10px] text-theme-text/50 block">{emp.razon_social}</span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-3 px-3">
+                                                                <div className="text-xs font-semibold text-theme-text">{emp.nit ? `NIT ${emp.nit}` : 'NIT S/N'}</div>
+                                                                <span className="text-[11px] text-theme-text/60 block leading-tight mt-0.5">{emp.sector_industrial || 'Tecnología'}</span>
+                                                            </td>
+                                                            <td className="py-3 px-3">
+                                                                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+                                                                    {ultSub?.plan?.nombre || 'PLAN BÁSICO'}
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3 px-3">
+                                                                {emp.verificada ? (
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
+                                                                        <CheckBadgeIcon className="w-3.5 h-3.5" />
+                                                                        <span>Acreditada</span>
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
+                                                                        <ClockIcon className="w-3.5 h-3.5" />
+                                                                        <span>Pendiente de Acreditación</span>
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3 px-3 text-right space-x-1.5 whitespace-nowrap">
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => toggleVerificarEmpresa(emp)}
+                                                                    className={`px-2.5 py-1.5 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                                                                        emp.verificada
+                                                                            ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300'
+                                                                            : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
+                                                                    }`}
+                                                                    title="Alternar acreditación oficial"
+                                                                >
+                                                                    {emp.verificada ? 'Desverificar' : '✓ Acreditar'}
+                                                                </button>
+                                                                <button
+                                                                    type="button"
+                                                                    onClick={() => openModerarEmpresa(emp)}
+                                                                    className="px-2.5 py-1.5 rounded-xl border border-blue-600/30 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
+                                                                    title="Dictaminar moderación con motivo"
+                                                                >
+                                                                    <ShieldCheckIcon className="w-3.5 h-3.5" />
+                                                                    <span>Moderar</span>
+                                                                </button>
+                                                                <Link
+                                                                    href={route('chat.directo', emp.user_id)}
+                                                                    className="px-2.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition-colors text-[11px] font-bold inline-flex items-center gap-1 shadow-xs"
+                                                                    title="Iniciar chat directo institucional con esta empresa"
+                                                                >
+                                                                    <ChatBubbleIcon className="w-3.5 h-3.5" />
+                                                                    <span>Chat</span>
+                                                                </Link>
+                                                            </td>
+                                                        </tr>
+                                                    );
+                                                })
+                                            ) : (
+                                                <tr>
+                                                    <td colSpan="5" className="py-8 text-center text-theme-text/50">
+                                                        No se encontraron empresas registradas con los criterios de búsqueda.
+                                                    </td>
+                                                </tr>
+                                            )}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* SECCIÓN 6B: PLANES, SUSCRIPCIONES & FINANZAS (TAB: finanzas) */}
+                {/* ==================================================== */}
+                {(!isSecretaria && (activeTab === 'finanzas' || activeTab === 'todos')) && (
                     <div className="space-y-6">
                         {/* HEADER DE LA SECCIÓN */}
                         <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm">
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                                    <BuildingOfficeIcon className="w-6 h-6" />
+                                    <CreditCardIcon className="w-6 h-6" />
                                 </div>
                                 <div>
                                     <h3 className="text-lg font-black text-theme-text">
-                                        Supervisión de Empresas Aliadas, Suscripciones y Finanzas
+                                        Supervisión de Planes, Suscripciones y Finanzas
                                     </h3>
                                     <p className="text-xs text-theme-text/60">
-                                        Control económico integral: auditoría de membresías activas, recaudación por planes, acreditación institucional y moderación de empleadores.
+                                        Control económico integral: auditoría de membresías activas, recaudación acumulada por planes empresariales y libro contable de transacciones.
                                     </p>
                                 </div>
                             </div>
@@ -1133,83 +1664,57 @@ export default function Admin({
 
                             <div className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm space-y-1">
                                 <span className="text-[11px] font-bold text-theme-text/60 uppercase tracking-wider block">
-                                    Acreditación Institucional
+                                    Empresas Acreditadas
                                 </span>
                                 <span className="text-2xl font-black text-indigo-600 dark:text-indigo-400">
                                     {metricasFinancieras?.empresas_verificadas || 0}
                                 </span>
-                                <span className="text-[10px] text-theme-text/50 block">Empresas acreditadas por Dirección</span>
+                                <span className="text-[10px] text-theme-text/50 block">Membresías verificadas por Dirección</span>
                             </div>
                         </div>
 
-                        {/* TABLA 1: DIRECTORIO DE EMPRESAS & SUSCRIPCIONES */}
+                        {/* TABLA: PLANES Y MEMBRESÍAS POR EMPRESA */}
                         <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
-                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                <div>
-                                    <h4 className="font-bold text-base text-theme-text">Directorio de Empresas Empleadoras</h4>
-                                    <p className="text-xs text-theme-text/60">Supervisa la situación contractual, planes contratados y acreditación de cada empresa.</p>
-                                </div>
-                                <div className="flex items-center gap-3">
-                                    <div className="relative w-full sm:w-72">
-                                        <span className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-theme-text/40">
-                                            <MagnifyingGlassIcon className="w-4 h-4" />
-                                        </span>
-                                        <input
-                                            type="text"
-                                            value={searchEmpresa}
-                                            onChange={(e) => setSearchEmpresa(e.target.value)}
-                                            placeholder="Buscar por empresa, NIT o sector..."
-                                            className="w-full pl-9 pr-3 py-2 rounded-xl text-xs bg-theme-bg border border-theme-border text-theme-text placeholder-theme-text/40 focus:ring-1 focus:ring-emerald-500 focus:outline-none transition-all"
-                                        />
-                                    </div>
-                                    <span className="text-xs font-semibold text-theme-text/50 whitespace-nowrap">
-                                        {filteredEmpresas.length} {filteredEmpresas.length === 1 ? 'empresa' : 'empresas'}
-                                    </span>
-                                </div>
+                            <div>
+                                <h4 className="font-bold text-base text-theme-text">Situación Contractual y Planes Empresariales</h4>
+                                <p className="text-xs text-theme-text/60">Estado de la membresía activa de cada empresa, vigencia y aportes registrados.</p>
                             </div>
 
                             <div className="overflow-x-auto">
                                 <table className="w-full text-left text-xs">
                                     <thead>
                                         <tr className="border-b border-theme-border text-theme-text/60 uppercase text-[10px] font-extrabold tracking-wider">
-                                            <th className="py-2.5 px-2">Empresa / Razón Social</th>
-                                            <th className="py-2.5 px-2">NIT / Sector</th>
-                                            <th className="py-2.5 px-2">Plan Actual</th>
-                                            <th className="py-2.5 px-2">Suscripción</th>
-                                            <th className="py-2.5 px-2">Aporte Acumulado</th>
-                                            <th className="py-2.5 px-2">Acreditación</th>
-                                            <th className="py-2.5 px-2 text-right">Moderación</th>
+                                            <th className="py-2.5 px-3">Empresa</th>
+                                            <th className="py-2.5 px-3">NIT</th>
+                                            <th className="py-2.5 px-3">Plan Activo</th>
+                                            <th className="py-2.5 px-3">Estado Suscripción</th>
+                                            <th className="py-2.5 px-3">Vigencia</th>
+                                            <th className="py-2.5 px-3 text-right">Aporte Acumulado</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-theme-border/60">
-                                        {filteredEmpresas.map((emp) => {
+                                        {empresasFinanzas.map((emp) => {
                                             const ultSub = emp.suscripciones && emp.suscripciones.length > 0 ? emp.suscripciones[emp.suscripciones.length - 1] : null;
                                             const totalPagos = emp.pagos ? emp.pagos.reduce((acc, curr) => acc + Number(curr.monto), 0) : 0;
                                             return (
-                                                <tr key={emp.id} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
-                                                    <td className="py-2.5 px-2">
+                                                <tr key={`fin_${emp.id}`} className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                                                    <td className="py-3 px-3">
                                                         <div className="flex items-center gap-2">
                                                             <img
                                                                 src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`}
                                                                 alt="Logo"
                                                                 className="w-7 h-7 rounded-lg object-cover border border-theme-border shadow-xs shrink-0"
                                                             />
-                                                            <div>
-                                                                <strong className="text-theme-text font-bold block">{emp.nombre_comercial}</strong>
-                                                                <span className="text-[10px] text-theme-text/50 block">{emp.razon_social}</span>
-                                                            </div>
+                                                            <strong className="text-theme-text font-bold">{emp.nombre_comercial}</strong>
                                                         </div>
                                                     </td>
-                                                    <td className="py-2.5 px-2">
-                                                        <div className="text-xs font-semibold text-theme-text">{emp.nit ? `NIT ${emp.nit}` : 'NIT S/N'}</div>
-                                                        <span className="text-[11px] text-theme-text/60 block leading-tight mt-0.5">{emp.sector_industrial || 'Tecnología'}</span>
-                                                    </td>
-                                                    <td className="py-2.5 px-2">
+                                                    <td className="py-3 px-3 font-mono text-[11px] text-theme-text/70">{emp.nit || 'S/N'}</td>
+                                                    <td className="py-3 px-3">
                                                         <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
                                                             {ultSub?.plan?.nombre || 'PLAN BÁSICO'}
                                                         </span>
                                                     </td>
-                                                    <td className="py-2.5 px-2">
+                                                    <td className="py-3 px-3">
                                                         <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
                                                             ultSub?.estado === 'ACTIVA'
                                                                 ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
@@ -1217,58 +1722,12 @@ export default function Admin({
                                                         }`}>
                                                             {ultSub?.estado || 'SIN PLAN'}
                                                         </span>
-                                                        {ultSub?.fecha_fin && (
-                                                            <span className="block text-[10px] text-theme-text/50 mt-0.5">
-                                                                Vence: {formatFecha(ultSub.fecha_fin)}
-                                                            </span>
-                                                        )}
                                                     </td>
-                                                    <td className="py-2.5 px-2 font-bold text-theme-text font-mono">
+                                                    <td className="py-3 px-3 text-[11px] text-theme-text/60">
+                                                        {ultSub?.fecha_fin ? formatFecha(ultSub.fecha_fin) : 'Indefinido'}
+                                                    </td>
+                                                    <td className="py-3 px-3 text-right font-black font-mono text-theme-text">
                                                         Bs. {totalPagos.toLocaleString()}
-                                                    </td>
-                                                    <td className="py-2.5 px-2">
-                                                        {emp.verificada ? (
-                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
-                                                                <CheckBadgeIcon className="w-3.5 h-3.5" />
-                                                                <span>Acreditada</span>
-                                                            </span>
-                                                        ) : (
-                                                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300 border border-amber-200 dark:border-amber-800">
-                                                                <ClockIcon className="w-3.5 h-3.5" />
-                                                                <span>Pendiente</span>
-                                                            </span>
-                                                        )}
-                                                    </td>
-                                                    <td className="py-2.5 px-2 text-right space-x-1 whitespace-nowrap">
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => toggleVerificarEmpresa(emp)}
-                                                            className={`px-2 py-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
-                                                                emp.verificada
-                                                                    ? 'bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-300'
-                                                                    : 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs'
-                                                            }`}
-                                                            title="Alternar acreditación oficial"
-                                                        >
-                                                            {emp.verificada ? 'Desverificar' : 'Acreditar'}
-                                                        </button>
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openModerarEmpresa(emp)}
-                                                            className="px-2 py-1 rounded-lg border border-blue-600/30 text-blue-700 dark:text-blue-300 hover:bg-blue-50 dark:hover:bg-blue-950/40 transition-colors text-[11px] font-semibold cursor-pointer inline-flex items-center gap-1"
-                                                            title="Dictaminar moderación con motivo"
-                                                        >
-                                                            <ShieldCheckIcon className="w-3.5 h-3.5" />
-                                                            <span>Moderar</span>
-                                                        </button>
-                                                        <Link
-                                                            href={route('chat.directo', emp.user_id)}
-                                                            className="px-2 py-1 rounded-lg bg-blue-600 hover:bg-blue-700 text-white transition-colors text-[11px] font-bold inline-flex items-center gap-1 shadow-xs"
-                                                            title="Iniciar chat directo institucional con esta empresa"
-                                                        >
-                                                            <ChatBubbleIcon className="w-3.5 h-3.5" />
-                                                            <span>Chat</span>
-                                                        </Link>
                                                     </td>
                                                 </tr>
                                             );
@@ -1278,7 +1737,7 @@ export default function Admin({
                             </div>
                         </div>
 
-                        {/* TABLA 2: HISTORIAL DE PAGOS & TRANSACCIONES */}
+                        {/* TABLA: HISTORIAL DE PAGOS & TRANSACCIONES */}
                         <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
                             <div>
                                 <h4 className="font-black text-base text-theme-text">Libro de Transacciones & Pagos Electrónicos</h4>
@@ -1354,6 +1813,297 @@ export default function Admin({
                                             <tr>
                                                 <td colSpan="7" className="py-8 text-center text-theme-text/50">
                                                     No hay transacciones registradas.
+                                                </td>
+                                            </tr>
+                                        )}
+                                    </tbody>
+                                </table>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* MENSAJE DE RESTRICCIÓN DE FINANZAS PARA SECRETARÍA */}
+                {isSecretaria && activeTab === 'finanzas' && (
+                    <div className="bg-theme-card border border-theme-border rounded-3xl p-12 text-center shadow-sm space-y-3">
+                        <ShieldCheckIcon className="w-12 h-12 text-red-500 mx-auto" />
+                        <h3 className="text-lg font-black text-theme-text">Módulo de Acceso Restringido</h3>
+                        <p className="text-xs text-theme-text/60 max-w-md mx-auto">
+                            El módulo de Empresas, Suscripciones y Finanzas contiene información económica y contratos institucionales que son de acceso exclusivo para la Dirección de Carrera.
+                        </p>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* SECCIÓN 7: SEGUIMIENTO INTEGRAL DE ESTUDIANTES (TAB: estudiantes) */}
+                {/* ==================================================== */}
+                {(activeTab === 'estudiantes' || activeTab === 'todos') && (
+                    <div className="space-y-6">
+                        {/* HEADER DE LA SECCIÓN */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div>
+                                <div className="flex items-center gap-2">
+                                    <div className="w-10 h-10 rounded-2xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                        <AcademicCapIcon className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-lg font-black text-theme-text">
+                                            Seguimiento de Situación Académico-Laboral de Estudiantes
+                                        </h3>
+                                        <p className="text-xs text-theme-text/60 mt-0.5">
+                                            Monitoreo integral: postulaciones activas, empresas empleadoras, periodos de pasantía y convalidaciones.
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div className="flex items-center gap-2">
+                                <span className="text-xs font-black px-3.5 py-1.5 rounded-full bg-blue-600 text-white shadow-xs">
+                                    {estudiantesSeguimiento.length} Estudiantes Registrados
+                                </span>
+                            </div>
+                        </div>
+
+                        {/* MÉTRICAS RÁPIDAS DE ESTUDIANTES */}
+                        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                            <div className="p-4 rounded-2xl bg-theme-card border border-theme-border shadow-xs">
+                                <span className="text-[11px] font-bold text-theme-text/60 uppercase">Total Alumnos</span>
+                                <p className="text-2xl font-black text-blue-600 dark:text-blue-400 mt-1">{estudiantesSeguimiento.length}</p>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-theme-card border border-theme-border shadow-xs">
+                                <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 uppercase">En Pasantía Activa</span>
+                                <p className="text-2xl font-black text-emerald-600 dark:text-emerald-400 mt-1">
+                                    {estudiantesSeguimiento.filter((e) => e.estado_laboral === 'CONTRATADO').length}
+                                </p>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-theme-card border border-theme-border shadow-xs">
+                                <span className="text-[11px] font-bold text-purple-600 dark:text-purple-400 uppercase">En Postulación</span>
+                                <p className="text-2xl font-black text-purple-600 dark:text-purple-400 mt-1">
+                                    {estudiantesSeguimiento.filter((e) => e.estado_laboral === 'POSTULANDO').length}
+                                </p>
+                            </div>
+                            <div className="p-4 rounded-2xl bg-theme-card border border-theme-border shadow-xs">
+                                <span className="text-[11px] font-bold text-slate-500 uppercase">Disponibles</span>
+                                <p className="text-2xl font-black text-slate-600 dark:text-slate-400 mt-1">
+                                    {estudiantesSeguimiento.filter((e) => e.estado_laboral === 'DISPONIBLE').length}
+                                </p>
+                            </div>
+                        </div>
+
+                        {/* FILTROS Y BÚSQUEDA */}
+                        <div className="bg-theme-card border border-theme-border rounded-2xl p-3 flex flex-col sm:flex-row items-center justify-between gap-3">
+                            <div className="relative flex-1 w-full">
+                                <MagnifyingGlassIcon className="w-4 h-4 text-theme-text/40 absolute left-3 top-1/2 -translate-y-1/2" />
+                                <input
+                                    type="text"
+                                    placeholder="Buscar estudiante por nombre, RU, carrera o empresa actual..."
+                                    value={searchEstudiante}
+                                    onChange={(e) => setSearchEstudiante(e.target.value)}
+                                    className="w-full pl-9 pr-4 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-1.5 w-full sm:w-auto overflow-x-auto pb-1 sm:pb-0">
+                                {['TODOS', 'CONTRATADO', 'POSTULANDO', 'DISPONIBLE'].map((f) => (
+                                    <button
+                                        key={f}
+                                        type="button"
+                                        onClick={() => setFiltroEstadoEstudiante(f)}
+                                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all whitespace-nowrap cursor-pointer ${
+                                            filtroEstadoEstudiante === f
+                                                ? 'bg-blue-600 text-white shadow-xs'
+                                                : 'text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5'
+                                        }`}
+                                    >
+                                        {f === 'TODOS' && 'Todos'}
+                                        {f === 'CONTRATADO' && 'En Pasantía'}
+                                        {f === 'POSTULANDO' && 'Postulando'}
+                                        {f === 'DISPONIBLE' && 'Disponibles'}
+                                    </button>
+                                ))}
+                            </div>
+                        </div>
+
+                        {/* TABLA DE ESTUDIANTES */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl overflow-hidden shadow-sm">
+                            <div className="overflow-x-auto">
+                                <table className="w-full text-left text-xs">
+                                    <thead className="bg-theme-bg/60 border-b border-theme-border text-[11px] font-extrabold uppercase text-theme-text/60">
+                                        <tr>
+                                            <th className="py-3 px-4">Estudiante / RU</th>
+                                            <th className="py-3 px-4">Carrera & Semestre</th>
+                                            <th className="py-3 px-4">Situación Actual</th>
+                                            <th className="py-3 px-4">Pasantía / Empresa</th>
+                                            <th className="py-3 px-4">Periodo & Duración</th>
+                                            <th className="py-3 px-4">Postulaciones</th>
+                                            <th className="py-3 px-4 text-center">Acciones</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-theme-border">
+                                        {filteredEstudiantesSeguimiento.length > 0 ? (
+                                            filteredEstudiantesSeguimiento.map((est) => {
+                                                const isExpanded = expandedEstudianteId === est.id;
+                                                return (
+                                                    <React.Fragment key={est.id}>
+                                                        <tr className="hover:bg-black/5 dark:hover:bg-white/5 transition-colors">
+                                                            <td className="py-3.5 px-4">
+                                                                <div className="flex items-center gap-3">
+                                                                    <img
+                                                                        src={est.foto_perfil}
+                                                                        alt="Avatar"
+                                                                        className="w-9 h-9 rounded-xl object-cover border border-theme-border shrink-0"
+                                                                    />
+                                                                    <div>
+                                                                        <span className="font-extrabold text-theme-text block text-xs">
+                                                                            {est.nombre}
+                                                                        </span>
+                                                                        <span className="text-[10px] text-theme-text/60 font-mono">
+                                                                            RU: {est.registro_universitario} • CI: {est.ci || '-'}
+                                                                        </span>
+                                                                    </div>
+                                                                </div>
+                                                            </td>
+                                                            <td className="py-3.5 px-4">
+                                                                <span className="font-bold text-theme-text block">{est.carrera}</span>
+                                                                <span className="text-[10px] text-theme-text/60">{est.semestre}º Semestre</span>
+                                                            </td>
+                                                            <td className="py-3.5 px-4">
+                                                                {est.estado_laboral === 'CONTRATADO' && (
+                                                                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1 w-fit">
+                                                                        <span>✓ En Pasantía</span>
+                                                                    </span>
+                                                                )}
+                                                                {est.estado_laboral === 'POSTULANDO' && (
+                                                                    <span className="px-2.5 py-1 rounded-full text-[10px] font-black bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300 dark:border-blue-800 flex items-center gap-1 w-fit">
+                                                                        <span>En Proceso</span>
+                                                                    </span>
+                                                                )}
+                                                                {est.estado_laboral === 'DISPONIBLE' && (
+                                                                    <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 w-fit">
+                                                                        Disponible
+                                                                    </span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3.5 px-4">
+                                                                {est.pasantia_actual ? (
+                                                                    <div>
+                                                                        <strong className="text-theme-text block">{est.pasantia_actual.empresa}</strong>
+                                                                        <span className="text-[10px] text-theme-text/70">{est.pasantia_actual.puesto}</span>
+                                                                        {est.pasantia_actual.calificacion && (
+                                                                            <span className="ml-1 text-[9px] font-black px-1.5 py-0.5 rounded bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                                                                ★ {est.pasantia_actual.calificacion}/10
+                                                                            </span>
+                                                                        )}
+                                                                    </div>
+                                                                ) : (
+                                                                    <span className="text-theme-text/40 text-[11px] italic">Sin empresa asignada</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3.5 px-4">
+                                                                {est.pasantia_actual ? (
+                                                                    <div>
+                                                                        <span className="text-[11px] font-mono font-semibold text-theme-text block">
+                                                                            {formatFecha(est.pasantia_actual.fecha_inicio)} → {formatFecha(est.pasantia_actual.fecha_fin)}
+                                                                        </span>
+                                                                        <div className="flex items-center gap-1 mt-0.5">
+                                                                            <span className="text-[10px] text-theme-text/60">
+                                                                                {est.pasantia_actual.duracion_meses} meses
+                                                                            </span>
+                                                                            {est.pasantia_actual.renovada && (
+                                                                                <span className="text-[9px] font-bold px-1 rounded bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+                                                                                    Renovada
+                                                                                </span>
+                                                                            )}
+                                                                        </div>
+                                                                    </div>
+                                                                ) : (
+                                                                    <span className="text-theme-text/40">-</span>
+                                                                )}
+                                                            </td>
+                                                            <td className="py-3.5 px-4">
+                                                                <span className="font-bold text-theme-text">{est.total_postulaciones_count}</span>
+                                                                <span className="text-[10px] text-theme-text/60 ml-1">
+                                                                    ({est.postulaciones_activas_count} activa{est.postulaciones_activas_count !== 1 ? 's' : ''})
+                                                                </span>
+                                                            </td>
+                                                            <td className="py-3.5 px-4 text-center">
+                                                                <div className="flex items-center justify-center gap-2">
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setSelectedEstudianteFicha(est)}
+                                                                        className="px-2.5 py-1 rounded-lg bg-blue-600 text-white font-bold text-[11px] hover:bg-blue-700 transition-colors shadow-xs flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                                                                    >
+                                                                        <span>Ficha 👤</span>
+                                                                    </button>
+                                                                    {est.cv_url && (
+                                                                        <a
+                                                                            href={est.cv_url}
+                                                                            target="_blank"
+                                                                            rel="noreferrer"
+                                                                            className="p-1.5 rounded-lg bg-theme-bg border border-theme-border text-theme-text hover:text-blue-600 transition-colors"
+                                                                            title="Ver Curriculum Vitae (PDF)"
+                                                                        >
+                                                                            <DocumentTextIcon className="w-4 h-4" />
+                                                                        </a>
+                                                                    )}
+                                                                    <button
+                                                                        type="button"
+                                                                        onClick={() => setExpandedEstudianteId(isExpanded ? null : est.id)}
+                                                                        className="px-2.5 py-1 rounded-lg bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 font-bold text-[11px] hover:bg-blue-100 transition-colors cursor-pointer"
+                                                                    >
+                                                                        {isExpanded ? 'Ocultar ↑' : 'Postulaciones ↓'}
+                                                                    </button>
+                                                                </div>
+                                                            </td>
+                                                        </tr>
+
+                                                        {/* HISTORIAL DESPLEGABLE DE POSTULACIONES DEL ALUMNO */}
+                                                        {isExpanded && (
+                                                            <tr className="bg-theme-bg/30">
+                                                                <td colSpan="7" className="p-4 px-6">
+                                                                    <div className="bg-theme-card border border-theme-border rounded-2xl p-4 space-y-3">
+                                                                        <h5 className="font-extrabold text-xs text-theme-text flex items-center gap-2">
+                                                                            <span>Historial de Postulaciones de {est.nombre}</span>
+                                                                            <span className="text-[10px] text-theme-text/60">({est.historial_postulaciones.length} convocatorias)</span>
+                                                                        </h5>
+
+                                                                        {est.historial_postulaciones.length > 0 ? (
+                                                                            <div className="divide-y divide-theme-border/60">
+                                                                                {est.historial_postulaciones.map((h) => (
+                                                                                    <div key={h.id} className="py-2 flex items-center justify-between text-xs">
+                                                                                        <div>
+                                                                                            <strong className="text-theme-text">{h.oferta}</strong>
+                                                                                            <span className="text-theme-text/60 ml-2">en {h.empresa}</span>
+                                                                                            <span className="text-theme-text/40 text-[10px] ml-2">({formatFecha(h.fecha)})</span>
+                                                                                        </div>
+                                                                                        <div className="flex items-center gap-2">
+                                                                                            <span className="px-2 py-0.5 rounded text-[10px] font-bold uppercase bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300">
+                                                                                                {h.estado}
+                                                                                            </span>
+                                                                                            <Link
+                                                                                                href={route('chat.show', h.id)}
+                                                                                                className="text-blue-600 hover:underline font-bold text-[11px]"
+                                                                                            >
+                                                                                                Supervisar Chat →
+                                                                                            </Link>
+                                                                                        </div>
+                                                                                    </div>
+                                                                                ))}
+                                                                            </div>
+                                                                        ) : (
+                                                                            <p className="text-xs text-theme-text/50 italic">El estudiante aún no registra postulaciones en el sistema.</p>
+                                                                        )}
+                                                                    </div>
+                                                                </td>
+                                                            </tr>
+                                                        )}
+                                                    </React.Fragment>
+                                                );
+                                            })
+                                        ) : (
+                                            <tr>
+                                                <td colSpan="7" className="py-8 text-center text-theme-text/50 italic">
+                                                    No se encontraron estudiantes que coincidan con la búsqueda.
                                                 </td>
                                             </tr>
                                         )}
@@ -1630,6 +2380,276 @@ export default function Admin({
                                     </button>
                                 </div>
                             </form>
+                        </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* MODAL: FICHA INTEGRAL DEL ESTUDIANTE (CV EN PDF, HISTORIAL Y CALIFICACIONES) */}
+                {/* ==================================================== */}
+                {selectedEstudianteFicha && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-fade-in">
+                        <div className="bg-theme-card border border-theme-border rounded-3xl max-w-4xl w-full max-h-[90vh] overflow-y-auto shadow-2xl space-y-6 p-6 sm:p-8">
+                            {/* CABECERA DE LA FICHA */}
+                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-theme-border pb-5">
+                                <div className="flex items-center gap-4">
+                                    <img
+                                        src={
+                                            selectedEstudianteFicha.foto_perfil ||
+                                            `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                selectedEstudianteFicha.nombre || 'E'
+                                            )}&background=0284c7&color=fff&bold=true`
+                                        }
+                                        alt="Avatar"
+                                        className="w-16 h-16 rounded-2xl object-cover border-2 border-theme-border shrink-0 shadow-md"
+                                        onError={(e) => {
+                                            e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                selectedEstudianteFicha.nombre || 'E'
+                                            )}&background=0284c7&color=fff&bold=true`;
+                                        }}
+                                    />
+                                    <div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                            <h3 className="text-xl font-black text-theme-text">
+                                                {selectedEstudianteFicha.nombre}
+                                            </h3>
+                                            <span className="text-xs font-mono font-bold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
+                                                RU: {selectedEstudianteFicha.registro_universitario || selectedEstudianteFicha.ru}
+                                            </span>
+                                        </div>
+                                        <p className="text-xs text-theme-text/70 mt-0.5">
+                                            {selectedEstudianteFicha.carrera} • Semestre {selectedEstudianteFicha.semestre} • CI: {selectedEstudianteFicha.ci || '-'}
+                                        </p>
+                                        <p className="text-[11px] text-theme-text/50 font-mono mt-0.5">
+                                            📧 {selectedEstudianteFicha.email || '-'} • 📞 {selectedEstudianteFicha.telefono || 'Sin teléfono'}
+                                        </p>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-center gap-2 self-end sm:self-center">
+                                    {selectedEstudianteFicha.cv_url && (
+                                        <a
+                                            href={selectedEstudianteFicha.cv_url}
+                                            target="_blank"
+                                            rel="noreferrer"
+                                            className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1.5"
+                                        >
+                                            <DocumentTextIcon className="w-4 h-4" />
+                                            <span>Ver CV en PDF</span>
+                                        </a>
+                                    )}
+
+                                    <button
+                                        type="button"
+                                        onClick={() => setSelectedEstudianteFicha(null)}
+                                        className="w-9 h-9 rounded-xl bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5 text-theme-text font-bold text-sm flex items-center justify-center transition-colors cursor-pointer"
+                                        title="Cerrar Ficha"
+                                    >
+                                        ✕
+                                    </button>
+                                </div>
+                            </div>
+
+                            {/* ESTADO ACTUAL Y SITUACIÓN */}
+                            <div className="p-4 rounded-2xl bg-theme-bg/60 border border-theme-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
+                                <div className="flex items-center gap-2">
+                                    <span className="font-bold text-theme-text/60 uppercase text-[10px]">Situación Actual:</span>
+                                    {selectedEstudianteFicha.estado_laboral === 'CONTRATADO' ? (
+                                        <span className="px-2.5 py-0.5 rounded-full font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                            ✓ En Pasantía Activa ({selectedEstudianteFicha.pasantia_actual?.empresa || 'Empresa Aliada'})
+                                        </span>
+                                    ) : (
+                                        <span className="px-2.5 py-0.5 rounded-full font-bold bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300">
+                                            Buscando Convocatorias Laborales
+                                        </span>
+                                    )}
+                                </div>
+
+                                {selectedEstudianteFicha.pasantia_actual && (
+                                    <div className="text-right text-[11px] text-theme-text/70">
+                                        Periodo: <strong>{formatFecha(selectedEstudianteFicha.pasantia_actual.fecha_inicio)} → {formatFecha(selectedEstudianteFicha.pasantia_actual.fecha_fin)}</strong> ({selectedEstudianteFicha.pasantia_actual.duracion_meses} meses)
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* PERFIL PROFESIONAL, FORMACIÓN Y EXPERIENCIA */}
+                            <div className="space-y-4">
+                                <h4 className="text-xs font-black uppercase tracking-wider text-theme-text flex items-center gap-1.5">
+                                    <span>Formación y Trayectoria del Estudiante</span>
+                                </h4>
+
+                                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+                                    <div className="p-4 rounded-2xl bg-theme-card border border-theme-border space-y-1">
+                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Perfil Profesional</span>
+                                        <p className="text-theme-text/80 leading-relaxed italic">
+                                            {selectedEstudianteFicha.perfil_profesional || 'Perfil técnico en formación en la FICCT - UAGRM.'}
+                                        </p>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-theme-card border border-theme-border space-y-1">
+                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Formación Académica</span>
+                                        <p className="text-theme-text/80 leading-relaxed">
+                                            {selectedEstudianteFicha.formacion_academica || `Estudiante de ${selectedEstudianteFicha.carrera}, Semestre ${selectedEstudianteFicha.semestre}.`}
+                                        </p>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-theme-card border border-theme-border space-y-1">
+                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Experiencia Laboral Previa</span>
+                                        <p className="text-theme-text/80 leading-relaxed">
+                                            {selectedEstudianteFicha.experiencia_laboral || 'Sin experiencia laboral previa registrada.'}
+                                        </p>
+                                    </div>
+
+                                    <div className="p-4 rounded-2xl bg-theme-card border border-theme-border space-y-1">
+                                        <span className="text-[10px] uppercase font-bold text-theme-text/50 block">Cursos y Certificaciones</span>
+                                        <p className="text-theme-text/80 leading-relaxed">
+                                            {selectedEstudianteFicha.cursos_certificaciones || 'Cursos y talleres formativos de la facultad.'}
+                                        </p>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* HISTORIAL COMPLETO DE POSTULACIONES */}
+                            <div className="space-y-3 pt-2 border-t border-theme-border">
+                                <h4 className="text-xs font-black uppercase tracking-wider text-theme-text flex items-center justify-between">
+                                    <span>Historial Completo de Postulaciones</span>
+                                    <span className="text-[10px] text-theme-text/50 font-normal">
+                                        {selectedEstudianteFicha.historial_postulaciones?.length || 0} postulaciones registradas
+                                    </span>
+                                </h4>
+
+                                {selectedEstudianteFicha.historial_postulaciones && selectedEstudianteFicha.historial_postulaciones.length > 0 ? (
+                                    <div className="rounded-2xl border border-theme-border overflow-hidden">
+                                        <table className="w-full text-left text-xs">
+                                            <thead className="bg-theme-bg text-[10px] uppercase font-bold text-theme-text/60">
+                                                <tr>
+                                                    <th className="py-2.5 px-3">Vacante</th>
+                                                    <th className="py-2.5 px-3">Empresa</th>
+                                                    <th className="py-2.5 px-3">Fecha</th>
+                                                    <th className="py-2.5 px-3">Estado</th>
+                                                    <th className="py-2.5 px-3 text-right">Chat</th>
+                                                </tr>
+                                            </thead>
+                                            <tbody className="divide-y divide-theme-border">
+                                                {selectedEstudianteFicha.historial_postulaciones.map((h) => (
+                                                    <tr key={h.id} className="hover:bg-black/5 dark:hover:bg-white/5">
+                                                        <td className="py-2.5 px-3 font-bold text-theme-text">{h.oferta}</td>
+                                                        <td className="py-2.5 px-3 text-theme-text/70">{h.empresa}</td>
+                                                        <td className="py-2.5 px-3 font-mono text-[11px] text-theme-text/60">{formatFecha(h.fecha_postulacion)}</td>
+                                                        <td className="py-2.5 px-3">
+                                                            <span className={`px-2 py-0.5 rounded text-[10px] font-black uppercase ${
+                                                                h.estado === 'CONTRATADO'
+                                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300'
+                                                                    : h.estado === 'RECHAZADO' || h.estado === 'NO_SELECCIONADO'
+                                                                    ? 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300'
+                                                                    : 'bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300'
+                                                            }`}>
+                                                                {h.estado}
+                                                            </span>
+                                                        </td>
+                                                        <td className="py-2.5 px-3 text-right">
+                                                            <Link
+                                                                href={route('chat.show', h.id)}
+                                                                className="text-blue-600 hover:underline font-bold text-[11px]"
+                                                            >
+                                                                Supervisar →
+                                                            </Link>
+                                                        </td>
+                                                    </tr>
+                                                ))}
+                                            </tbody>
+                                        </table>
+                                    </div>
+                                ) : (
+                                    <p className="text-xs text-theme-text/50 italic py-2">Sin postulaciones registradas en el sistema.</p>
+                                )}
+                            </div>
+
+                            {/* EVALUACIONES Y CALIFICACIONES DE EMPRESAS */}
+                            <div className="space-y-3 pt-2 border-t border-theme-border">
+                                <h4 className="text-xs font-black uppercase tracking-wider text-theme-text flex items-center justify-between">
+                                    <span>Calificaciones y Evaluaciones Oficiales de Empresas</span>
+                                    <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-bold">
+                                        Escala 1 a 10
+                                    </span>
+                                </h4>
+
+                                {selectedEstudianteFicha.historial_postulaciones?.some((h) => h.evaluacion_empresa) ? (
+                                    <div className="space-y-3">
+                                        {selectedEstudianteFicha.historial_postulaciones
+                                            .filter((h) => h.evaluacion_empresa)
+                                            .map((h) => {
+                                                const ev = h.evaluacion_empresa;
+                                                return (
+                                                    <div
+                                                        key={h.id}
+                                                        className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 space-y-3 text-xs"
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="flex items-baseline gap-2">
+                                                                <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                                                                    {ev.calificacion_general} / 10
+                                                                </span>
+                                                                <span className="font-bold text-theme-text">
+                                                                    en {h.empresa} ({h.oferta})
+                                                                </span>
+                                                            </div>
+
+                                                            <span className="px-2.5 py-0.5 rounded-full font-bold text-[10px] bg-emerald-600 text-white">
+                                                                {ev.recomendaria ? '✓ Recomienda Contratación' : 'No Recomendado'}
+                                                            </span>
+                                                        </div>
+
+                                                        {ev.criterios && (
+                                                            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px]">
+                                                                <div className="p-2 rounded-xl bg-theme-card border border-theme-border/50">
+                                                                    <span className="text-theme-text/60 block">Desempeño Técnico</span>
+                                                                    <strong className="text-theme-text font-black">{ev.criterios.desempeno_tecnico || 9}/10</strong>
+                                                                </div>
+                                                                <div className="p-2 rounded-xl bg-theme-card border border-theme-border/50">
+                                                                    <span className="text-theme-text/60 block">Puntualidad</span>
+                                                                    <strong className="text-theme-text font-black">{ev.criterios.puntualidad_responsabilidad || 10}/10</strong>
+                                                                </div>
+                                                                <div className="p-2 rounded-xl bg-theme-card border border-theme-border/50">
+                                                                    <span className="text-theme-text/60 block">Proactividad</span>
+                                                                    <strong className="text-theme-text font-black">{ev.criterios.proactividad || 8}/10</strong>
+                                                                </div>
+                                                                <div className="p-2 rounded-xl bg-theme-card border border-theme-border/50">
+                                                                    <span className="text-theme-text/60 block">Trabajo en Equipo</span>
+                                                                    <strong className="text-theme-text font-black">{ev.criterios.trabajo_en_equipo || 9}/10</strong>
+                                                                </div>
+                                                            </div>
+                                                        )}
+
+                                                        <div className="p-3 rounded-xl bg-theme-card/70 border border-theme-border/50">
+                                                            <span className="text-[10px] uppercase font-bold text-theme-text/50 block mb-0.5">
+                                                                Informe Cualitativo del Tutor Empresarial:
+                                                            </span>
+                                                            <p className="text-theme-text/80 italic">"{ev.comentarios}"</p>
+                                                            <span className="text-[10px] text-theme-text/50 block mt-1">
+                                                                Emitido por: <strong>{ev.evaluador_nombre}</strong> ({ev.evaluador_cargo}) • {formatFecha(ev.fecha_evaluacion)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+                                                );
+                                            })}
+                                    </div>
+                                ) : (
+                                    <div className="p-4 rounded-2xl bg-theme-bg/60 border border-theme-border text-center text-xs text-theme-text/50">
+                                        Aún no hay calificaciones finales emitidas por empresas para este estudiante.
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="pt-2 border-t border-theme-border flex justify-end">
+                                <button
+                                    type="button"
+                                    onClick={() => setSelectedEstudianteFicha(null)}
+                                    className="px-5 py-2.5 rounded-xl bg-theme-bg border border-theme-border hover:bg-black/5 dark:hover:bg-white/5 text-theme-text font-bold text-xs transition-colors cursor-pointer"
+                                >
+                                    Cerrar Ficha
+                                </button>
+                            </div>
                         </div>
                     </div>
                 )}

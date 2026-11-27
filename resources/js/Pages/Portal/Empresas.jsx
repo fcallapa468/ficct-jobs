@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
 import {
+    BriefcaseIcon,
     BuildingOfficeIcon,
     CalendarDaysIcon,
     UserPlusIcon,
@@ -172,32 +173,32 @@ export default function Empresas({ stats = {} }) {
                                     </Link>
                                 ) : (
                                     <>
-                                        {/* Botón Acción A: Agendar Cita */}
+                                        {/* Botón Acción Principal: Registro Directo */}
+                                        <Link
+                                            href={route('register') + '?tipo=empresa'}
+                                            className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs sm:text-sm shadow-md hover:shadow-blue-500/25 transition-all flex items-center gap-2 cursor-pointer"
+                                        >
+                                            <UserPlusIcon className="w-5 h-5 text-blue-100" />
+                                            <span>Registrar Empresa (Acceso Inmediato)</span>
+                                        </Link>
+
+                                        {/* Botón Acción Secundaria: Agendar Cita */}
                                         <button
                                             type="button"
                                             onClick={() => setIsModalOpen(true)}
-                                            className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs sm:text-sm shadow-md transition-all flex items-center gap-2 cursor-pointer"
+                                            className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer"
                                         >
-                                            <CalendarDaysIcon className="w-4 h-4 text-blue-100" />
-                                            <span>Agendar Cita con el Director</span>
+                                            <CalendarDaysIcon className="w-4 h-4 text-slate-300" />
+                                            <span>Agendar Cita con Director</span>
                                         </button>
-
-                                        {/* Botón Acción B: Registro Directo */}
-                                        <Link
-                                            href={route('register') + '?tipo=empresa'}
-                                            className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2"
-                                        >
-                                            <UserPlusIcon className="w-4 h-4 text-slate-300" />
-                                            <span>Registrarse Directamente</span>
-                                        </Link>
 
                                         {/* Botón Acción C: Iniciar Sesión */}
                                         <Link
                                             href={route('login')}
-                                            className="px-5 py-2.5 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2"
+                                            className="px-5 py-3 rounded-xl bg-transparent hover:bg-slate-800 text-slate-300 hover:text-white border border-slate-700 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2"
                                         >
                                             <KeyIcon className="w-4 h-4 text-slate-400" />
-                                            <span>Ya tengo cuenta</span>
+                                            <span>Iniciar Sesión</span>
                                         </Link>
                                     </>
                                 )}
@@ -263,71 +264,74 @@ export default function Empresas({ stats = {} }) {
                         </div>
 
                         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                            {/* Card 1: Agendar Cita */}
-                            <div className="bg-theme-card border border-theme-border hover:border-blue-500/70 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
+                            {/* Card 1: Registro Directo */}
+                            <div className="bg-theme-card border-2 border-blue-600/40 hover:border-blue-500 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
                                 <div>
                                     <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-4">
+                                        <BuildingOfficeIcon className="w-5 h-5" />
+                                    </div>
+                                    <div className="flex items-center gap-1.5 mb-1.5">
+                                        <h3 className="text-base font-bold text-theme-text">
+                                            1. Registro Directo de Empresa
+                                        </h3>
+                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white">Recomendado</span>
+                                    </div>
+                                    <p className="text-xs text-theme-text/70 leading-relaxed mb-6">
+                                        Crea tu cuenta empresarial en 1 minuto. Ingresa de inmediato al panel de reclutamiento y configura la información de tu organización.
+                                    </p>
+                                </div>
+                                <Link
+                                    href={route('register') + '?tipo=empresa'}
+                                    className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-xs text-center flex items-center justify-center gap-2"
+                                >
+                                    <UserPlusIcon className="w-4 h-4 text-blue-100" />
+                                    <span>Crear Cuenta Empresarial</span>
+                                </Link>
+                            </div>
+
+                            {/* Card 2: Vacante Preliminar */}
+                            <div className="bg-theme-card border border-theme-border hover:border-blue-500/70 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
+                                <div>
+                                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center mb-4">
+                                        <BriefcaseIcon className="w-5 h-5" />
+                                    </div>
+                                    <h3 className="text-base font-bold text-theme-text mb-1.5">
+                                        2. Vacante Preliminar y Validación
+                                    </h3>
+                                    <p className="text-xs text-theme-text/70 leading-relaxed mb-6">
+                                        Al crear tu cuenta, puedes redactar 1 vacante inicial. La Dirección de Carrera revisa tu personería y la acredita para publicarla en el catálogo estudiantil.
+                                    </p>
+                                </div>
+                                <Link
+                                    href={auth?.user ? route('dashboard') : route('login')}
+                                    className="w-full py-2.5 px-4 rounded-xl border border-theme-border hover:border-slate-400 dark:hover:border-slate-600 bg-theme-bg text-theme-text font-semibold text-xs transition-all shadow-xs text-center flex items-center justify-center gap-2"
+                                >
+                                    <KeyIcon className="w-4 h-4 text-theme-text/70" />
+                                    <span>{auth?.user ? 'Ir al Panel' : 'Ya tengo cuenta'}</span>
+                                </Link>
+                            </div>
+
+                            {/* Card 3: Agendar Cita */}
+                            <div className="bg-theme-card border border-theme-border hover:border-blue-500/70 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
+                                <div>
+                                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center mb-4">
                                         <CalendarDaysIcon className="w-5 h-5" />
                                     </div>
                                     <h3 className="text-base font-bold text-theme-text mb-1.5">
-                                        1. Agendar Cita de Validación
+                                        3. Cita Institucional (Opcional)
                                     </h3>
                                     <p className="text-xs text-theme-text/70 leading-relaxed mb-6">
-                                        Coordina una sesión de 15 minutos (virtual por Google Meet o presencial en Dirección de Carrera) para validar tu empresa y convenios laborales.
+                                        Si requieres firmar convenios marcos específicos o coordinar una reunión presencial o virtual previa, puedes agendar una sesión con la Dirección.
                                     </p>
                                 </div>
                                 <button
                                     type="button"
                                     onClick={() => setIsModalOpen(true)}
-                                    className="w-full py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-all shadow-xs text-center cursor-pointer flex items-center justify-center gap-2"
+                                    className="w-full py-2.5 px-4 rounded-xl border border-theme-border hover:border-slate-400 dark:hover:border-slate-600 bg-theme-bg text-theme-text font-semibold text-xs transition-all shadow-xs text-center cursor-pointer flex items-center justify-center gap-2"
                                 >
-                                    <CalendarDaysIcon className="w-4 h-4" />
-                                    <span>Solicitar Cita de Validación</span>
+                                    <CalendarDaysIcon className="w-4 h-4 text-theme-text/70" />
+                                    <span>Agendar Reunión</span>
                                 </button>
-                            </div>
-
-                            {/* Card 2: Registro Directo */}
-                            <div className="bg-theme-card border border-theme-border hover:border-blue-500/70 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
-                                <div>
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center mb-4">
-                                        <BuildingOfficeIcon className="w-5 h-5" />
-                                    </div>
-                                    <h3 className="text-base font-bold text-theme-text mb-1.5">
-                                        2. Registro Directo de Empresa
-                                    </h3>
-                                    <p className="text-xs text-theme-text/70 leading-relaxed mb-6">
-                                        Si ya cuentas con tu NIT, razón social y datos de contacto institucional, crea tu cuenta empresarial e inicia la configuración de tu perfil.
-                                    </p>
-                                </div>
-                                <Link
-                                    href={route('register') + '?tipo=empresa'}
-                                    className="w-full py-2.5 px-4 rounded-xl border border-theme-border hover:border-slate-400 dark:hover:border-slate-600 bg-theme-bg text-theme-text font-semibold text-xs transition-all shadow-xs text-center flex items-center justify-center gap-2"
-                                >
-                                    <UserPlusIcon className="w-4 h-4 text-theme-text/70" />
-                                    <span>Crear Cuenta Empresarial</span>
-                                </Link>
-                            </div>
-
-                            {/* Card 3: Iniciar Sesión */}
-                            <div className="bg-theme-card border border-theme-border hover:border-blue-500/70 rounded-2xl p-6 shadow-xs transition-all flex flex-col justify-between">
-                                <div>
-                                    <div className="w-10 h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 flex items-center justify-center mb-4">
-                                        <KeyIcon className="w-5 h-5" />
-                                    </div>
-                                    <h3 className="text-base font-bold text-theme-text mb-1.5">
-                                        3. Empresa ya Registrada
-                                    </h3>
-                                    <p className="text-xs text-theme-text/70 leading-relaxed mb-6">
-                                        Si tu empresa ya cuenta con credenciales activas, inicia sesión directamente para gestionar tus ofertas, postulaciones y entrevistas.
-                                    </p>
-                                </div>
-                                <Link
-                                    href={auth?.user ? route('dashboard') : route('login')}
-                                    className="w-full py-2.5 px-4 rounded-xl border border-theme-border hover:bg-black/5 dark:hover:bg-white/5 text-theme-text font-semibold text-xs transition-all text-center flex items-center justify-center gap-2"
-                                >
-                                    <KeyIcon className="w-4 h-4 text-theme-text/70" />
-                                    <span>{auth?.user ? 'Ir a mi Panel de Control' : 'Iniciar Sesión'}</span>
-                                </Link>
                             </div>
                         </div>
                     </div>

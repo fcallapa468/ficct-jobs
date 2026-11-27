@@ -20,6 +20,19 @@ class Estudiante extends Model
         'perfil_profesional',
         'formacion_academica',
         'experiencia_laboral',
+        'cursos_certificaciones',
+        'subtitulo_profesion',
+        'fecha_nacimiento',
+        'expedicion_ci',
+        'ciudad',
+        'disponibilidad_reubicacion',
+        'licencia_conducir',
+        'pretension_salarial',
+        'estado_civil',
+        'vehiculo_propio',
+        'estado_busqueda',
+        'genero',
+        'idiomas',
     ];
 
     public function user()

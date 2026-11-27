@@ -14,6 +14,7 @@ import {
     GlobeAltIcon,
     UserIcon,
     ArrowTrendingUpIcon,
+    CreditCardIcon,
 } from '../Components/Icons';
 import Swal from 'sweetalert2';
 
@@ -72,10 +73,10 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
     const isItemActive = (item) => {
         if (item.ruta.includes('?tab=')) {
             const tabParam = item.ruta.split('?tab=')[1];
-            return currentPath === '/dashboard' && (currentQuery === tabParam || (!currentQuery && (tabParam === 'resumen' || tabParam === 'candidatos')));
+            return currentPath === '/dashboard' && (currentQuery === tabParam || (!currentQuery && (tabParam === 'resumen' || tabParam === 'candidatos' || tabParam === 'tablero')));
         }
         if (item.ruta === '/dashboard') {
-            return currentPath === '/dashboard' && (!currentQuery || currentQuery === 'candidatos' || currentQuery === 'resumen');
+            return currentPath === '/dashboard' && (!currentQuery || currentQuery === 'candidatos' || currentQuery === 'resumen' || currentQuery === 'tablero');
         }
         return currentPath === item.ruta;
     };
@@ -85,6 +86,12 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         const name = (item.nombre || '').toLowerCase();
         const icon = item.icono || '';
 
+        if (slug.includes('perfil_empresa') || name.includes('perfil de la empresa') || name.includes('perfil de empresa')) {
+            return <BuildingOfficeIcon className="w-5 h-5 shrink-0" />;
+        }
+        if (slug.includes('perfil') || name.includes('perfil') || icon.includes('👤')) {
+            return <UserIcon className="w-5 h-5 shrink-0" />;
+        }
         if (slug.includes('pasantia') || name.includes('pasantía') || slug.includes('desempeño') || name.includes('desempeño') || slug.includes('postulacion') || name.includes('postulacion') || icon.includes('🎓')) {
             return <AcademicCapIcon className="w-5 h-5 shrink-0" />;
         }
@@ -100,13 +107,16 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         if (slug.includes('portal') || name.includes('portal') || icon.includes('🌐')) {
             return <GlobeAltIcon className="w-5 h-5 shrink-0" />;
         }
-        if (slug.includes('empresa') || name.includes('empresa') || slug.includes('finanza') || name.includes('finanza') || icon.includes('🏢')) {
+        if (slug.includes('finanza') || name.includes('finanza') || icon.includes('💳')) {
+            return <CreditCardIcon className="w-5 h-5 shrink-0" />;
+        }
+        if (slug.includes('empresa') || name.includes('empresa') || icon.includes('🏢')) {
             return <BuildingOfficeIcon className="w-5 h-5 shrink-0" />;
         }
         if (slug.includes('seguridad') || slug.includes('bitacora') || icon.includes('🛡️')) {
             return <ShieldCheckIcon className="w-5 h-5 shrink-0" />;
         }
-        if (slug.includes('resumen') || slug.includes('grafico') || slug.includes('dashboard') || icon.includes('📊')) {
+        if (slug.includes('tablero') || name.includes('tablero') || slug.includes('resumen') || slug.includes('grafico') || slug.includes('dashboard') || icon.includes('📊')) {
             return <ChartBarIcon className="w-5 h-5 shrink-0" />;
         }
         return <BriefcaseIcon className="w-5 h-5 shrink-0" />;

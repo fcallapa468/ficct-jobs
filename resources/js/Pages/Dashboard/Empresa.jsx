@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
     BriefcaseIcon,
@@ -19,6 +19,14 @@ import {
     SparklesIcon,
     CheckIcon,
     XMarkIcon,
+    UserIcon,
+    PlusIcon,
+    TrashIcon,
+    LinkIcon,
+    PhotoIcon,
+    EyeIcon,
+    CameraIcon,
+    GlobeAltIcon,
 } from '../../Components/Icons';
 import axios from 'axios';
 import Swal from 'sweetalert2';
@@ -56,16 +64,20 @@ const formatFecha = (dateStr, fallback = '-') => {
 };
 
 export default function Empresa({
+    currentUser = {},
     empresa = {},
     suscripcion = {},
     misOfertas = [],
     postulacionesRecientes = [],
+    alertasFinPasantia = [],
     planes = [],
     areasLaborales = [],
     habilidades = [],
     pagosRecientes = [],
     initialTab = 'candidatos',
 }) {
+    const { auth } = usePage().props;
+    const effectiveUser = currentUser?.id ? currentUser : (auth?.user || {});
     // Control de pestañas (Tabs): 'candidatos', 'publicar', 'planes', 'todos'
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -141,6 +153,212 @@ export default function Empresa({
     });
     const [currentSub, setCurrentSub] = useState(suscripcion);
 
+    // ====================================================
+    // MÓDULO 1: MI PERFIL (USUARIO RECLUTADOR)
+    // ====================================================
+    const rawName = effectiveUser?.name || '';
+    const nameParts = rawName.trim().split(' ');
+    const initialNombre = nameParts[0] || '';
+    const initialApellido = nameParts.slice(1).join(' ') || '';
+
+    const [fotoPerfilPreview, setFotoPerfilPreview] = useState(effectiveUser?.foto_perfil || null);
+    const {
+        data: userData,
+        setData: setUserData,
+        post: postUserData,
+        processing: savingUserData,
+        errors: userErrors,
+    } = useForm({
+        nombre: initialNombre,
+        apellido: initialApellido,
+        cargo: effectiveUser?.cargo || 'Reclutador / Selección de Talento',
+        telefono: effectiveUser?.telefono ? String(effectiveUser.telefono).replace(/^\+591\s*/, '') : '',
+        codigo_pais: '+591',
+        fecha_nacimiento: effectiveUser?.fecha_nacimiento ? String(effectiveUser.fecha_nacimiento).slice(0, 10) : '',
+        linkedin_url: effectiveUser?.linkedin_url || '',
+        bio: effectiveUser?.bio || '',
+        foto_perfil: null,
+    });
+
+    const handleFotoPerfilChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            setUserData('foto_perfil', file);
+            setFotoPerfilPreview(URL.createObjectURL(file));
+        }
+    };
+
+    const submitUserProfile = (e) => {
+        e.preventDefault();
+        postUserData(route('dashboard.empresa.perfil_usuario'), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: '¡Perfil de usuario guardado exitosamente!',
+                    showConfirmButton: false,
+                    timer: 3000,
+                });
+            },
+        });
+    };
+
+    // ====================================================
+    // MÓDULO 2: PERFIL DE LA EMPRESA (INSTITUCIONAL & MARCA)
+    // ====================================================
+    const [logoPreview, setLogoPreview] = useState(empresa?.logo_url || null);
+    const [bannerPreview, setBannerPreview] = useState(empresa?.banner_url || null);
+    const [vistaClasica, setVistaClasica] = useState(false);
+
+    const {
+        data: empresaFormData,
+        setData: setEmpresaFormData,
+        post: postEmpresaData,
+        processing: savingEmpresaData,
+        errors: empresaErrors,
+    } = useForm({
+        nombre_empresa: empresa?.nombre_comercial || '',
+        razon_social: empresa?.razon_social || '',
+        nit: empresa?.nit || '',
+        email: effectiveUser?.email || '',
+        telefono: empresa?.telefono_contacto || '',
+        sitio_web: empresa?.sitio_web || '',
+        direccion: empresa?.direccion || '',
+        pais: empresa?.pais || 'Bolivia',
+        rubro: empresa?.sector_industrial || '',
+        ubicacion: empresa?.ubicacion || 'Santa Cruz de la Sierra',
+        descripcion: empresa?.descripcion || '',
+        sector_empresa: empresa?.tipo_sector || 'Privada',
+        color_marca: empresa?.color_marca || '#0d2b3f',
+        color_cabecera_fondo: empresa?.color_cabecera_fondo || '#e4e5e6',
+        color_cabecera_texto: empresa?.color_cabecera_texto || '#767474',
+        video_youtube: empresa?.video_youtube || '',
+        galeria: Array.isArray(empresa?.galeria) ? empresa.galeria : [],
+        redes_sociales: empresa?.redes_sociales || {
+            facebook: '',
+            tiktok: '',
+            instagram: '',
+            linkedin: '',
+            google: '',
+        },
+        testimonios: Array.isArray(empresa?.testimonios) ? empresa.testimonios : [],
+        logo: null,
+        banner: null,
+    });
+
+    const handleLogoChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            setEmpresaFormData('logo', file);
+            setLogoPreview(URL.createObjectURL(file));
+        }
+    };
+
+    const handleBannerChange = (e) => {
+        const file = e.target.files[0];
+        if (file) {
+            setEmpresaFormData('banner', file);
+            setBannerPreview(URL.createObjectURL(file));
+        }
+    };
+
+    const addGaleriaUrl = () => {
+        Swal.fire({
+            title: 'Agregar imagen a la Galería',
+            input: 'url',
+            inputLabel: 'Enlace web directo de la imagen',
+            inputPlaceholder: 'https://images.unsplash.com/... o enlace de foto',
+            showCancelButton: true,
+            confirmButtonText: 'Agregar a la galería',
+            cancelButtonText: 'Cancelar',
+        }).then((result) => {
+            if (result.isConfirmed && result.value) {
+                setEmpresaFormData('galeria', [...(empresaFormData.galeria || []), result.value]);
+            }
+        });
+    };
+
+    const removeGaleriaImage = (index) => {
+        setEmpresaFormData('galeria', (empresaFormData.galeria || []).filter((_, i) => i !== index));
+    };
+
+    const addTestimonio = () => {
+        Swal.fire({
+            title: 'Agregar Testimonio de Colaborador / Pasante',
+            html: `
+                <div class="space-y-3 text-left">
+                    <div>
+                        <label class="block text-xs font-bold mb-1">Nombre Completo *</label>
+                        <input id="swal-autor" class="swal2-input !m-0 !w-full text-xs" placeholder="Ej. Lic. Sofía Arteaga">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">Cargo o Carrera *</label>
+                        <input id="swal-cargo" class="swal2-input !m-0 !w-full text-xs" placeholder="Ej. Ex Pasante UAGRM - Backend Developer">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold mb-1">Testimonio / Opinión *</label>
+                        <textarea id="swal-texto" class="swal2-textarea !m-0 !w-full text-xs" rows="3" placeholder="Compartir la experiencia de trabajar o realizar pasantías en la empresa..."></textarea>
+                    </div>
+                </div>
+            `,
+            focusConfirm: false,
+            showCancelButton: true,
+            confirmButtonText: 'Agregar Testimonio',
+            cancelButtonText: 'Cancelar',
+            preConfirm: () => {
+                const autor = document.getElementById('swal-autor').value.trim();
+                const cargo = document.getElementById('swal-cargo').value.trim();
+                const texto = document.getElementById('swal-texto').value.trim();
+                if (!autor || !texto) {
+                    Swal.showValidationMessage('Nombre y testimonio son requeridos');
+                    return false;
+                }
+                return { autor, cargo, texto };
+            }
+        }).then((result) => {
+            if (result.isConfirmed && result.value) {
+                setEmpresaFormData('testimonios', [...(empresaFormData.testimonios || []), result.value]);
+            }
+        });
+    };
+
+    const removeTestimonio = (index) => {
+        setEmpresaFormData('testimonios', (empresaFormData.testimonios || []).filter((_, i) => i !== index));
+    };
+
+    const insertTextFormat = (prefix, suffix = '') => {
+        const textarea = document.getElementById('empresa-sobre-nosotros-textarea');
+        if (!textarea) return;
+        const start = textarea.selectionStart;
+        const end = textarea.selectionEnd;
+        const text = empresaFormData.descripcion || '';
+        const selected = text.substring(start, end);
+        const replacement = `${prefix}${selected || 'texto'}${suffix}`;
+        const newText = text.substring(0, start) + replacement + text.substring(end);
+        setEmpresaFormData('descripcion', newText);
+    };
+
+    const submitEmpresaProfile = (e) => {
+        e.preventDefault();
+        postEmpresaData(route('dashboard.empresa.perfil_empresa'), {
+            preserveScroll: true,
+            forceFormData: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'success',
+                    title: '¡Perfil de empresa actualizado con éxito!',
+                    showConfirmButton: false,
+                    timer: 3000,
+                });
+            },
+        });
+    };
+
     // Formulario de Creación de Vacante Laboral
     const [showCrearOfertaForm, setShowCrearOfertaForm] = useState(true);
     const {
@@ -207,7 +425,9 @@ export default function Empresa({
             Swal.fire({
                 icon: 'warning',
                 title: 'Límite de Publicaciones Alcanzado',
-                text: `Tu plan actual permite publicar hasta ${limiteOfertas} oferta(s). Por favor adquiere o renueva un plan superior en la pestaña de Planes.`,
+                text: !empresa?.verificada
+                    ? 'Tu empresa se encuentra en proceso de validación institucional. Las cuentas nuevas tienen habilitada 1 oferta preliminar mientras la Dirección de Carrera acredita tu empresa.'
+                    : `Tu plan actual permite publicar hasta ${limiteOfertas} oferta(s). Por favor adquiere o renueva un plan superior en la pestaña de Planes.`,
                 confirmButtonColor: '#2563eb',
             });
             return;
@@ -218,8 +438,10 @@ export default function Empresa({
                 resetOferta();
                 Swal.fire({
                     icon: 'success',
-                    title: '¡Vacante Creada!',
-                    text: 'La oferta laboral ha sido registrada y publicada con éxito.',
+                    title: empresa?.verificada ? '¡Vacante Creada!' : '¡Vacante Preliminar Registrada!',
+                    text: empresa?.verificada
+                        ? 'La oferta laboral ha sido registrada y publicada con éxito.'
+                        : 'Tu vacante ha sido guardada en revisión institucional. Se publicará automáticamente en el catálogo universitario en cuanto la Dirección de Carrera acredite tu empresa.',
                     confirmButtonColor: '#2563eb',
                 });
             },
@@ -419,7 +641,9 @@ export default function Empresa({
                 {/* ==================================================== */}
                 {/* ENCABEZADO INSTITUCIONAL DE LA EMPRESA & ACCIONES   */}
                 {/* ==================================================== */}
-                <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
+                {(activeTab === 'candidatos' || activeTab === 'publicar' || activeTab === 'planes' || activeTab === 'todos') && (
+                    <>
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <img
                             src={
@@ -460,6 +684,92 @@ export default function Empresa({
                         </div>
                     </div>
                 </div>
+
+                {/* BANNER DE SOLICITUD PENDIENTE DE VERIFICACIÓN POR LA DIRECCIÓN */}
+                {!empresa?.verificada && (
+                    <div className="p-4 sm:p-5 rounded-3xl bg-blue-500/10 border-2 border-blue-500/30 text-blue-950 dark:text-blue-200 shadow-sm animate-fade-in flex flex-col md:flex-row md:items-center justify-between gap-4">
+                        <div className="flex items-start sm:items-center gap-3.5 flex-1">
+                            <span className="p-3 rounded-2xl bg-blue-500/20 text-blue-600 dark:text-blue-400 text-xl shrink-0">
+                                ⏳
+                            </span>
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-blue-600 text-white">
+                                        Cuenta en Validación Institucional
+                                    </span>
+                                    <span className="text-xs font-semibold text-theme-text/60">
+                                        Modo Cuenta Nueva (1 Vacante Preliminar)
+                                    </span>
+                                </div>
+                                <h4 className="text-sm font-black text-theme-text">
+                                    Tu empresa está en proceso de revisión por la Dirección de Carrera (FICCT)
+                                </h4>
+                                <p className="text-xs text-theme-text/70 leading-relaxed">
+                                    Tienes habilitada <strong>1 vacante preliminar</strong> para cargar tus requerimientos laborales. Tu oferta se guardará en revisión institucional y se publicará automáticamente en el catálogo universitario en cuanto la Dirección de Carrera acredite tu cuenta.
+                                </p>
+                            </div>
+                        </div>
+                        <div className="flex items-center gap-2.5 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => setTab('publicar')}
+                                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all cursor-pointer flex items-center gap-1.5"
+                            >
+                                <BriefcaseIcon className="w-4 h-4" />
+                                <span>{ofertasActivasCount >= 1 ? 'Ver mi Vacante' : 'Cargar 1ra Vacante'}</span>
+                            </button>
+                            <Link
+                                href={route('chat.index')}
+                                className="px-4 py-2 rounded-xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-bold text-xs shadow-xs transition-all flex items-center gap-1.5"
+                            >
+                                <ChatBubbleIcon className="w-4 h-4 text-blue-500" />
+                                <span>Chatear con Dirección</span>
+                            </Link>
+                        </div>
+                    </div>
+                )}
+
+                {/* BANNER DE ALERTA: RECORDATORIO DE EVALUACIÓN DE CIERRE DE PASANTÍA */}
+                {alertasFinPasantia && alertasFinPasantia.length > 0 && (
+                    <div className="p-4 sm:p-5 rounded-3xl bg-amber-500/10 border-2 border-amber-500/30 text-amber-950 dark:text-amber-200 shadow-sm animate-fade-in flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                        <div className="flex items-start sm:items-center gap-3.5 flex-1">
+                            <span className="p-3 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 text-xl shrink-0">
+                                ⏰
+                            </span>
+                            <div className="space-y-1">
+                                <div className="flex items-center gap-2">
+                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-black uppercase tracking-wider bg-amber-500 text-white">
+                                        Recordatorio de Conclusión de Pasantía
+                                    </span>
+                                    <span className="text-xs font-semibold text-theme-text/60">
+                                        {alertasFinPasantia.length} pasante(s) por evaluar
+                                    </span>
+                                </div>
+                                <h4 className="text-sm font-black text-theme-text">
+                                    Periodo de pasantía laboral próximo a vencer o concluido
+                                </h4>
+                                <p className="text-xs text-theme-text/70">
+                                    Para la convalidación de horas del estudiante, el tutor o RRHH debe registrar la calificación de desempeño (1 al 10). La evaluación es remitida de forma privada a la Dirección de Carrera.
+                                </p>
+                                <div className="pt-1 flex flex-wrap gap-2">
+                                    {alertasFinPasantia.map((a) => (
+                                        <button
+                                            key={a.id}
+                                            type="button"
+                                            onClick={() => openEvaluacionModal(a)}
+                                            className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+                                        >
+                                            <span>📝 Calificar a {a.estudiante?.user?.name || 'Pasante'}</span>
+                                            <span className="opacity-75 text-[10px]">({formatFecha(a.fecha_fin_pasantia)})</span>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                )}
+                    </>
+                )}
 
                 {/* ==================================================== */}
                 {/* PESTAÑA 1: GESTIÓN DE CANDIDATOS Y PASANTES         */}
@@ -651,11 +961,15 @@ export default function Empresa({
                                 <div className="flex items-center gap-2">
                                     <BriefcaseIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
                                     <h3 className="font-black text-base text-theme-text">
-                                        Estado de Cuota de Publicación
+                                        {!empresa?.verificada ? 'Cupo Preliminar (Cuenta en Validación)' : 'Estado de Cuota de Publicación'}
                                     </h3>
                                 </div>
                                 <p className="text-xs text-theme-text/60 mt-1">
-                                    Tienes <strong className="text-theme-text font-bold">{ofertasActivasCount} de {limiteOfertas}</strong> ofertas activas permitidas bajo el <strong className="text-blue-600 dark:text-blue-400">{currentSub?.plan?.nombre || 'Plan Básico'}</strong>.
+                                    {!empresa?.verificada ? (
+                                        <>Tienes <strong className="text-theme-text font-bold">{ofertasActivasCount} de 1</strong> vacante preliminar registrada. Tu oferta permanecerá en revisión hasta que la Dirección acredite tu empresa.</>
+                                    ) : (
+                                        <>Tienes <strong className="text-theme-text font-bold">{ofertasActivasCount} de {limiteOfertas}</strong> ofertas activas permitidas bajo el <strong className="text-blue-600 dark:text-blue-400">{currentSub?.plan?.nombre || 'Plan Básico'}</strong>.</>
+                                    )}
                                 </p>
                             </div>
 
@@ -665,10 +979,10 @@ export default function Empresa({
                                         className={`h-full transition-all duration-300 ${
                                             cupoAlcanzado ? 'bg-amber-500' : 'bg-blue-600'
                                         }`}
-                                        style={{ width: `${Math.min(100, (ofertasActivasCount / limiteOfertas) * 100)}%` }}
+                                        style={{ width: `${Math.min(100, (ofertasActivasCount / (!empresa?.verificada ? 1 : limiteOfertas)) * 100)}%` }}
                                     />
                                 </div>
-                                {cupoAlcanzado && (
+                                {cupoAlcanzado && empresa?.verificada && (
                                     <button
                                         type="button"
                                         onClick={() => setTab('planes')}
@@ -679,6 +993,21 @@ export default function Empresa({
                                 )}
                             </div>
                         </div>
+
+                        {cupoAlcanzado && !empresa?.verificada && (
+                            <div className="p-4 rounded-2xl bg-amber-500/10 border border-amber-500/30 text-amber-950 dark:text-amber-200 text-xs flex items-center justify-between gap-3">
+                                <div>
+                                    <span className="font-bold">Vacante preliminar registrada:</span> Ya has redactado tu primera posición laboral{' '}
+                                    <span className="font-semibold underline">"{misOfertas[0]?.titulo}"</span>. Permanece en revisión institucional y se publicará automáticamente en el catálogo universitario cuando la Dirección de Carrera acredite tu empresa.
+                                </div>
+                                <Link
+                                    href={route('chat.index')}
+                                    className="px-3 py-1.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white font-bold text-[11px] shrink-0"
+                                >
+                                    💬 Chatear con Dirección
+                                </Link>
+                            </div>
+                        )}
 
                         {/* FORMULARIO PARA PUBLICAR NUEVA VACANTE */}
                         <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-7 shadow-sm space-y-5">
@@ -1173,6 +1502,776 @@ export default function Empresa({
                                 </div>
                             )}
                         </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* PESTAÑA 4: MI PERFIL (USUARIO RECLUTADOR)            */}
+                {/* ==================================================== */}
+                {(activeTab === 'mi_perfil' || activeTab === 'perfil') && (
+                    <div className="space-y-6 animate-fade-in max-w-4xl mx-auto">
+                        <div>
+                            <h1 className="text-2xl font-black text-theme-text">Mi perfil</h1>
+                            <p className="text-xs text-theme-text/60 mt-1">¿Listo para encontrar un nuevo talento?</p>
+                        </div>
+
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm">
+                            <h2 className="text-sm font-black text-theme-text mb-6">Información de Usuario</h2>
+
+                            <form onSubmit={submitUserProfile} className="space-y-6 text-xs">
+                                {/* FOTO DE PERFIL */}
+                                <div className="space-y-2">
+                                    <label className="block text-xs font-bold text-theme-text">Foto de perfil</label>
+                                    <div className="flex flex-col items-center sm:items-start gap-2">
+                                        <div className="relative group">
+                                            <div className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 border-2 border-theme-border flex items-center justify-center overflow-hidden shadow-inner">
+                                                {fotoPerfilPreview || effectiveUser?.foto_perfil ? (
+                                                    <img
+                                                        src={fotoPerfilPreview || effectiveUser?.foto_perfil}
+                                                        alt="Avatar"
+                                                        className="w-full h-full object-cover"
+                                                    />
+                                                ) : (
+                                                    <UserIcon className="w-10 h-10 text-theme-text/40" />
+                                                )}
+                                            </div>
+                                        </div>
+                                        <label className="cursor-pointer inline-flex items-center gap-1.5 text-xs text-theme-text/80 hover:text-blue-600 font-semibold py-1 transition-colors">
+                                            <CameraIcon className="w-4 h-4 text-theme-text/60" />
+                                            <span>📷 Cambiar foto</span>
+                                            <input
+                                                type="file"
+                                                accept="image/*"
+                                                onChange={handleFotoPerfilChange}
+                                                className="hidden"
+                                            />
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {/* CORREO ELECTRÓNICO */}
+                                <div>
+                                    <label className="block font-bold text-theme-text mb-1.5">
+                                        Correo electrónico <span className="text-red-500">*</span>
+                                    </label>
+                                    <input
+                                        type="email"
+                                        value={effectiveUser?.email || ''}
+                                        disabled
+                                        className="w-full rounded-xl bg-slate-100 dark:bg-slate-900/60 border border-theme-border/60 text-theme-text/70 p-3 text-xs cursor-not-allowed"
+                                    />
+                                </div>
+
+                                {/* NOMBRE Y APELLIDO */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">
+                                            Nombre <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={userData.nombre}
+                                            onChange={(e) => setUserData('nombre', e.target.value)}
+                                            required
+                                            placeholder="Nombre"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                                        />
+                                        {userErrors.nombre && <p className="text-red-500 text-[11px] mt-1">{userErrors.nombre}</p>}
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">
+                                            Apellido <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            value={userData.apellido}
+                                            onChange={(e) => setUserData('apellido', e.target.value)}
+                                            required
+                                            placeholder="Apellido"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                                        />
+                                        {userErrors.apellido && <p className="text-red-500 text-[11px] mt-1">{userErrors.apellido}</p>}
+                                    </div>
+                                </div>
+
+                                {/* CARGO DIRECTO */}
+                                <div>
+                                    <label className="block font-bold text-theme-text mb-1.5">
+                                        Cargo directo <span className="text-red-500">*</span>
+                                    </label>
+                                    <select
+                                        value={userData.cargo}
+                                        onChange={(e) => setUserData('cargo', e.target.value)}
+                                        className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer transition-all"
+                                    >
+                                        <option value="">-- Seleccione cargo --</option>
+                                        <option value="Reclutador / Selección de Talento">Reclutador / Selección de Talento</option>
+                                        <option value="Gerente de Recursos Humanos">Gerente de Recursos Humanos</option>
+                                        <option value="Jefe de Talento Humano">Jefe de Talento Humano</option>
+                                        <option value="Director General / CEO">Director General / CEO</option>
+                                        <option value="Líder Técnico / Evaluador">Líder Técnico / Evaluador</option>
+                                        <option value="Coordinador de Prácticas y Pasantías">Coordinador de Prácticas y Pasantías</option>
+                                        <option value="Representante Legal">Representante Legal</option>
+                                    </select>
+                                    {userErrors.cargo && <p className="text-red-500 text-[11px] mt-1">{userErrors.cargo}</p>}
+                                </div>
+
+                                {/* NÚMERO DE CELULAR Y FECHA DE NACIMIENTO */}
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">
+                                            Número de celular <span className="text-red-500">*</span>
+                                        </label>
+                                        <div className="flex rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40 focus-within:ring-2 focus-within:ring-blue-500">
+                                            <select
+                                                value={userData.codigo_pais}
+                                                onChange={(e) => setUserData('codigo_pais', e.target.value)}
+                                                className="bg-transparent border-0 py-3 pl-3 pr-8 text-xs font-bold text-theme-text focus:ring-0 cursor-pointer"
+                                            >
+                                                <option value="+591">BO +591</option>
+                                                <option value="+54">AR +54</option>
+                                                <option value="+55">BR +55</option>
+                                                <option value="+56">CL +56</option>
+                                                <option value="+57">CO +57</option>
+                                                <option value="+51">PE +51</option>
+                                            </select>
+                                            <input
+                                                type="tel"
+                                                value={userData.telefono}
+                                                onChange={(e) => setUserData('telefono', e.target.value)}
+                                                placeholder="63453019"
+                                                className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                            />
+                                        </div>
+                                        {userErrors.telefono && <p className="text-red-500 text-[11px] mt-1">{userErrors.telefono}</p>}
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">
+                                            Fecha de nacimiento
+                                        </label>
+                                        <input
+                                            type="date"
+                                            value={userData.fecha_nacimiento}
+                                            onChange={(e) => setUserData('fecha_nacimiento', e.target.value)}
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all cursor-pointer"
+                                        />
+                                        {userErrors.fecha_nacimiento && <p className="text-red-500 text-[11px] mt-1">{userErrors.fecha_nacimiento}</p>}
+                                    </div>
+                                </div>
+
+                                {/* LINKEDIN */}
+                                <div>
+                                    <label className="block font-bold text-theme-text mb-1.5">
+                                        LinkedIn <span className="text-theme-text/40 font-normal">(Opcional)</span>
+                                    </label>
+                                    <input
+                                        type="url"
+                                        value={userData.linkedin_url}
+                                        onChange={(e) => setUserData('linkedin_url', e.target.value)}
+                                        placeholder="https://linkedin.com/in/tu-perfil"
+                                        className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all"
+                                    />
+                                    {userErrors.linkedin_url && <p className="text-red-500 text-[11px] mt-1">{userErrors.linkedin_url}</p>}
+                                </div>
+
+                                {/* DESCRIPCIÓN / BIO */}
+                                <div>
+                                    <label className="block font-bold text-theme-text mb-1.5">
+                                        Descripción / Bio
+                                    </label>
+                                    <textarea
+                                        rows={4}
+                                        value={userData.bio}
+                                        onChange={(e) => setUserData('bio', e.target.value)}
+                                        placeholder="Breve descripción profesional..."
+                                        className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none transition-all resize-none"
+                                    />
+                                    {userErrors.bio && <p className="text-red-500 text-[11px] mt-1">{userErrors.bio}</p>}
+                                </div>
+
+                                {/* BOTÓN GUARDAR */}
+                                <div className="pt-2 flex justify-end">
+                                    <button
+                                        type="submit"
+                                        disabled={savingUserData}
+                                        className="px-6 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                                    >
+                                        {savingUserData ? 'Guardando...' : 'Guardar cambios'}
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* PESTAÑA 5: PERFIL DE LA EMPRESA                      */}
+                {/* ==================================================== */}
+                {(activeTab === 'perfil_empresa') && (
+                    <div className="space-y-6 animate-fade-in max-w-5xl mx-auto">
+                        {/* ENCABEZADO SUPERIOR */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2">
+                            <div>
+                                <h1 className="text-xl sm:text-2xl font-black text-theme-text">
+                                    Edita el perfil de empresa: <span className="text-teal-600 dark:text-teal-400">{empresaFormData.nombre_empresa || empresa?.nombre_comercial}</span>
+                                </h1>
+                            </div>
+                            <Link
+                                href={route('empresas.bienvenida')}
+                                className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-2 shrink-0 self-start sm:self-auto cursor-pointer"
+                            >
+                                <EyeIcon className="w-4 h-4" />
+                                <span>Ver empresa</span>
+                            </Link>
+                        </div>
+
+                        <form onSubmit={submitEmpresaProfile} className="space-y-6 text-xs">
+                            {/* SECCIÓN 1: LOGO */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-3">
+                                <div>
+                                    <label className="block text-xs font-black text-theme-text">
+                                        Logo <span className="text-theme-text/50 font-normal">(Recomendado: 330x300px)</span>
+                                    </label>
+                                </div>
+                                <label className="block border-2 border-dashed border-theme-border hover:border-teal-500 rounded-2xl p-6 text-center cursor-pointer hover:bg-theme-bg/50 transition-all group">
+                                    {logoPreview ? (
+                                        <div className="flex flex-col items-center gap-2">
+                                            <img
+                                                src={logoPreview}
+                                                alt="Logo Preview"
+                                                className="w-24 h-24 rounded-2xl object-cover border border-theme-border shadow-xs"
+                                            />
+                                            <span className="text-[11px] text-teal-600 font-bold group-hover:underline">
+                                                Clic para cambiar logo
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="py-4 space-y-2">
+                                            <PhotoIcon className="w-8 h-8 text-theme-text/40 mx-auto group-hover:scale-110 transition-transform text-teal-500" />
+                                            <p className="text-xs text-theme-text/70">
+                                                Clic para subir logo
+                                            </p>
+                                        </div>
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleLogoChange}
+                                        className="hidden"
+                                    />
+                                </label>
+                            </div>
+
+                            {/* SECCIÓN 2: BANNER */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-3">
+                                <div>
+                                    <label className="block text-xs font-black text-theme-text">
+                                        Banner <span className="text-theme-text/50 font-normal">(Recomendado: 1410x415px)</span>
+                                    </label>
+                                </div>
+                                <label className="block border-2 border-dashed border-theme-border hover:border-teal-500 rounded-2xl p-6 text-center cursor-pointer hover:bg-theme-bg/50 transition-all group">
+                                    {bannerPreview ? (
+                                        <div className="flex flex-col items-center gap-2">
+                                            <img
+                                                src={bannerPreview}
+                                                alt="Banner Preview"
+                                                className="w-full h-36 rounded-2xl object-cover border border-theme-border shadow-xs"
+                                            />
+                                            <span className="text-[11px] text-teal-600 font-bold group-hover:underline">
+                                                Clic para cambiar banner
+                                            </span>
+                                        </div>
+                                    ) : (
+                                        <div className="py-6 space-y-2">
+                                            <PhotoIcon className="w-8 h-8 text-theme-text/40 mx-auto group-hover:scale-110 transition-transform text-teal-500" />
+                                            <p className="text-xs text-theme-text/70">
+                                                Clic para subir banner
+                                            </p>
+                                        </div>
+                                    )}
+                                    <input
+                                        type="file"
+                                        accept="image/*"
+                                        onChange={handleBannerChange}
+                                        className="hidden"
+                                    />
+                                </label>
+                            </div>
+
+                            {/* SECCIÓN 3: DATOS DE LA EMPRESA */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-5">
+                                <div className="flex items-center justify-between border-b border-theme-border/60 pb-3">
+                                    <h3 className="text-sm font-black text-theme-text">Datos de la empresa</h3>
+                                    <div className="flex items-center gap-2">
+                                        <label className="text-xs font-bold text-theme-text/70 flex items-center gap-2 cursor-pointer">
+                                            <span>Vista clásica</span>
+                                            <button
+                                                type="button"
+                                                onClick={() => setVistaClasica(!vistaClasica)}
+                                                className={`w-9 h-5 rounded-full p-0.5 transition-colors ${
+                                                    vistaClasica ? 'bg-blue-600' : 'bg-slate-300 dark:bg-slate-700'
+                                                }`}
+                                            >
+                                                <div
+                                                    className={`w-4 h-4 rounded-full bg-white shadow-xs transform transition-transform ${
+                                                        vistaClasica ? 'translate-x-4' : 'translate-x-0'
+                                                    }`}
+                                                />
+                                            </button>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Nombre de empresa</label>
+                                        <input
+                                            type="text"
+                                            value={empresaFormData.nombre_empresa}
+                                            onChange={(e) => setEmpresaFormData('nombre_empresa', e.target.value)}
+                                            placeholder="Nombre de la empresa"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Correo electrónico</label>
+                                        <input
+                                            type="email"
+                                            value={empresaFormData.email}
+                                            onChange={(e) => setEmpresaFormData('email', e.target.value)}
+                                            placeholder="contacto@empresa.com"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Teléfono</label>
+                                        <input
+                                            type="text"
+                                            value={empresaFormData.telefono}
+                                            onChange={(e) => setEmpresaFormData('telefono', e.target.value)}
+                                            placeholder="Teléfono o celular"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Sitio web</label>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.sitio_web}
+                                            onChange={(e) => setEmpresaFormData('sitio_web', e.target.value)}
+                                            placeholder="https://empresa.com"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Dirección</label>
+                                        <input
+                                            type="text"
+                                            value={empresaFormData.direccion}
+                                            onChange={(e) => setEmpresaFormData('direccion', e.target.value)}
+                                            placeholder="Dirección fiscal u operativa"
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                        />
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">País</label>
+                                        <select
+                                            value={empresaFormData.pais}
+                                            onChange={(e) => setEmpresaFormData('pais', e.target.value)}
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none cursor-pointer"
+                                        >
+                                            <option value="Bolivia">Bolivia</option>
+                                            <option value="Argentina">Argentina</option>
+                                            <option value="Chile">Chile</option>
+                                            <option value="Colombia">Colombia</option>
+                                            <option value="Perú">Perú</option>
+                                            <option value="México">México</option>
+                                            <option value="Otro">Otro</option>
+                                        </select>
+                                    </div>
+
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Rubro / área de la empresa</label>
+                                        <select
+                                            value={empresaFormData.rubro}
+                                            onChange={(e) => setEmpresaFormData('rubro', e.target.value)}
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none cursor-pointer"
+                                        >
+                                            <option value="">-- Seleccione --</option>
+                                            <option value="Tecnología y Software">Tecnología y Software</option>
+                                            <option value="Telecomunicaciones">Telecomunicaciones</option>
+                                            <option value="Banca, FinTech y Servicios Financieros">Banca, FinTech y Servicios Financieros</option>
+                                            <option value="Industria Farmacéutica y Salud">Industria Farmacéutica y Salud</option>
+                                            <option value="Agroindustria, Alimentos y Logística">Agroindustria, Alimentos y Logística</option>
+                                            <option value="Comercio y Retail">Comercio y Retail</option>
+                                            <option value="Construcción e Ingeniería">Construcción e Ingeniería</option>
+                                            <option value="Educación y Formación">Educación y Formación</option>
+                                            <option value="Servicios Empresariales">Servicios Empresariales</option>
+                                        </select>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5">Ubicación</label>
+                                        <select
+                                            value={empresaFormData.ubicacion}
+                                            onChange={(e) => setEmpresaFormData('ubicacion', e.target.value)}
+                                            className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none cursor-pointer"
+                                        >
+                                            <option value="">-- Selecciona ubicación --</option>
+                                            <option value="Santa Cruz de la Sierra">Santa Cruz de la Sierra</option>
+                                            <option value="La Paz">La Paz</option>
+                                            <option value="Cochabamba">Cochabamba</option>
+                                            <option value="Sucre">Sucre</option>
+                                            <option value="Tarija">Tarija</option>
+                                            <option value="Oruro">Oruro</option>
+                                            <option value="Potosí">Potosí</option>
+                                            <option value="Beni">Beni</option>
+                                            <option value="Pando">Pando</option>
+                                            <option value="Remoto / Todo Bolivia">Remoto / Todo Bolivia</option>
+                                        </select>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SECCIÓN 4: SOBRE LA EMPRESA & SECTOR & COLORES */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+                                <div>
+                                    <label className="block font-bold text-theme-text mb-1.5">Sobre la empresa</label>
+                                    
+                                    {/* BARRA DE HERRAMIENTAS DE FORMATO */}
+                                    <div className="flex flex-wrap items-center gap-1 p-1.5 bg-slate-100 dark:bg-slate-800/60 border border-theme-border rounded-t-xl text-theme-text/80 text-xs">
+                                        <span className="px-2 py-1 text-[11px] font-bold text-theme-text/60 border-r border-theme-border mr-1">16px ▾</span>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertTextFormat('**', '**')}
+                                            className="px-2 py-1 font-black rounded hover:bg-black/10 dark:hover:bg-white/10"
+                                            title="Negrita"
+                                        >
+                                            B
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertTextFormat('*', '*')}
+                                            className="px-2 py-1 italic font-serif font-bold rounded hover:bg-black/10 dark:hover:bg-white/10"
+                                            title="Cursiva"
+                                        >
+                                            I
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertTextFormat('<u>', '</u>')}
+                                            className="px-2 py-1 underline font-bold rounded hover:bg-black/10 dark:hover:bg-white/10"
+                                            title="Subrayado"
+                                        >
+                                            U
+                                        </button>
+                                        <span className="border-r border-theme-border h-4 mx-1"></span>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertTextFormat('\n• ')}
+                                            className="px-2 py-1 rounded hover:bg-black/10 dark:hover:bg-white/10 font-bold"
+                                            title="Lista con viñetas"
+                                        >
+                                            • List
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() => insertTextFormat('\n1. ')}
+                                            className="px-2 py-1 rounded hover:bg-black/10 dark:hover:bg-white/10 font-bold"
+                                            title="Lista numerada"
+                                        >
+                                            1. List
+                                        </button>
+                                    </div>
+                                    <textarea
+                                        id="empresa-sobre-nosotros-textarea"
+                                        rows={5}
+                                        value={empresaFormData.descripcion}
+                                        onChange={(e) => setEmpresaFormData('descripcion', e.target.value)}
+                                        placeholder="Escribe la historia, visión, cultura y qué hace única a tu empresa..."
+                                        className="w-full rounded-b-xl bg-slate-100/70 dark:bg-slate-900/40 border border-t-0 border-theme-border text-theme-text p-3.5 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none transition-all resize-y"
+                                    />
+                                </div>
+
+                                {/* SECTOR DE LA EMPRESA */}
+                                <div className="space-y-2">
+                                    <label className="block font-bold text-theme-text">
+                                        Sector de la empresa <span className="text-red-500">*</span>
+                                    </label>
+                                    <div className="p-3 rounded-2xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border max-w-sm space-y-2">
+                                        <label className="flex items-center gap-2.5 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="tipo_sector"
+                                                value="Privada"
+                                                checked={empresaFormData.sector_empresa === 'Privada'}
+                                                onChange={(e) => setEmpresaFormData('sector_empresa', e.target.value)}
+                                                className="text-teal-600 focus:ring-teal-500"
+                                            />
+                                            <span className="text-xs font-semibold text-theme-text">Privada</span>
+                                        </label>
+                                        <label className="flex items-center gap-2.5 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="tipo_sector"
+                                                value="Pública"
+                                                checked={empresaFormData.sector_empresa === 'Pública'}
+                                                onChange={(e) => setEmpresaFormData('sector_empresa', e.target.value)}
+                                                className="text-teal-600 focus:ring-teal-500"
+                                            />
+                                            <span className="text-xs font-semibold text-theme-text">Pública</span>
+                                        </label>
+                                    </div>
+                                </div>
+
+                                {/* COLORES DE MARCA */}
+                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5 text-[11px]">Color de marca</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                value={empresaFormData.color_marca}
+                                                onChange={(e) => setEmpresaFormData('color_marca', e.target.value)}
+                                                className="w-9 h-9 rounded-xl border border-theme-border cursor-pointer p-0.5 bg-transparent"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={empresaFormData.color_marca}
+                                                onChange={(e) => setEmpresaFormData('color_marca', e.target.value)}
+                                                className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5 text-[11px]">Color de fondo de cabecera</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                value={empresaFormData.color_cabecera_fondo}
+                                                onChange={(e) => setEmpresaFormData('color_cabecera_fondo', e.target.value)}
+                                                className="w-9 h-9 rounded-xl border border-theme-border cursor-pointer p-0.5 bg-transparent"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={empresaFormData.color_cabecera_fondo}
+                                                onChange={(e) => setEmpresaFormData('color_cabecera_fondo', e.target.value)}
+                                                className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                    </div>
+                                    <div>
+                                        <label className="block font-bold text-theme-text mb-1.5 text-[11px]">Color de texto de cabecera</label>
+                                        <div className="flex items-center gap-2">
+                                            <input
+                                                type="color"
+                                                value={empresaFormData.color_cabecera_texto}
+                                                onChange={(e) => setEmpresaFormData('color_cabecera_texto', e.target.value)}
+                                                className="w-9 h-9 rounded-xl border border-theme-border cursor-pointer p-0.5 bg-transparent"
+                                            />
+                                            <input
+                                                type="text"
+                                                value={empresaFormData.color_cabecera_texto}
+                                                onChange={(e) => setEmpresaFormData('color_cabecera_texto', e.target.value)}
+                                                className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text px-3 py-2 text-xs font-mono"
+                                            />
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SECCIÓN 5: PRESENTACIÓN DEL EMPLEADOR */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-6">
+                                <h3 className="text-sm font-black text-theme-text">Presentación del empleador</h3>
+
+                                <div className="space-y-1.5">
+                                    <label className="block font-bold text-theme-text">Video de YouTube</label>
+                                    <p className="text-[11px] text-theme-text/60">Presenta en un video tu empresa</p>
+                                    <input
+                                        type="url"
+                                        value={empresaFormData.video_youtube}
+                                        onChange={(e) => setEmpresaFormData('video_youtube', e.target.value)}
+                                        placeholder="Link de video de YouTube (https://www.youtube.com/watch?v=...)"
+                                        className="w-full rounded-xl bg-slate-100/70 dark:bg-slate-900/40 border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-teal-500 focus:outline-none"
+                                    />
+                                </div>
+
+                                <div className="space-y-2">
+                                    <label className="block font-bold text-theme-text">
+                                        Galería <span className="text-theme-text/50 font-normal">(Recomendado: 1080x1920px)</span>
+                                    </label>
+                                    <p className="text-[11px] text-theme-text/60">Muestra imágenes de tu empresa</p>
+                                    
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-1">
+                                        {(empresaFormData.galeria || []).map((imgUrl, idx) => (
+                                            <div key={idx} className="relative group rounded-2xl overflow-hidden border border-theme-border aspect-square bg-slate-100 dark:bg-slate-800">
+                                                <img src={imgUrl} alt={`Foto ${idx}`} className="w-full h-full object-cover" />
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeGaleriaImage(idx)}
+                                                    className="absolute top-1 right-1 p-1 rounded-lg bg-red-600 text-white opacity-0 group-hover:opacity-100 transition-opacity"
+                                                    title="Eliminar foto"
+                                                >
+                                                    <XMarkIcon className="w-3.5 h-3.5" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                        <button
+                                            type="button"
+                                            onClick={addGaleriaUrl}
+                                            className="border-2 border-dashed border-theme-border hover:border-teal-500 rounded-2xl aspect-square flex flex-col items-center justify-center p-3 text-theme-text/60 hover:text-teal-600 hover:bg-theme-bg/50 transition-all cursor-pointer group"
+                                        >
+                                            <PlusIcon className="w-6 h-6 group-hover:scale-110 transition-transform text-teal-600" />
+                                            <span className="text-[10px] font-bold mt-1">Agregar</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SECCIÓN 6: REDES SOCIALES */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 border-b border-theme-border/60 pb-3">
+                                    <h3 className="text-sm font-black text-theme-text">Redes sociales</h3>
+                                    <span className="text-[11px] text-theme-text/50">Inserta el link de tu perfil</span>
+                                </div>
+
+                                <div className="space-y-3">
+                                    <div className="flex items-center rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40">
+                                        <span className="w-10 flex items-center justify-center text-blue-600 font-bold font-serif text-base border-r border-theme-border/60">
+                                            f
+                                        </span>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.redes_sociales?.facebook || ''}
+                                            onChange={(e) => setEmpresaFormData('redes_sociales', {
+                                                ...empresaFormData.redes_sociales,
+                                                facebook: e.target.value
+                                            })}
+                                            placeholder="https://facebook.com/empresa"
+                                            className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40">
+                                        <span className="w-10 flex items-center justify-center text-slate-800 dark:text-white font-bold text-xs border-r border-theme-border/60">
+                                            ♪
+                                        </span>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.redes_sociales?.tiktok || ''}
+                                            onChange={(e) => setEmpresaFormData('redes_sociales', {
+                                                ...empresaFormData.redes_sociales,
+                                                tiktok: e.target.value
+                                            })}
+                                            placeholder="https://tiktok.com/@empresa"
+                                            className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40">
+                                        <span className="w-10 flex items-center justify-center text-pink-600 font-bold text-xs border-r border-theme-border/60">
+                                            📷
+                                        </span>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.redes_sociales?.instagram || ''}
+                                            onChange={(e) => setEmpresaFormData('redes_sociales', {
+                                                ...empresaFormData.redes_sociales,
+                                                instagram: e.target.value
+                                            })}
+                                            placeholder="https://instagram.com/empresa"
+                                            className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40">
+                                        <span className="w-10 flex items-center justify-center text-sky-600 font-bold text-xs border-r border-theme-border/60">
+                                            in
+                                        </span>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.redes_sociales?.linkedin || ''}
+                                            onChange={(e) => setEmpresaFormData('redes_sociales', {
+                                                ...empresaFormData.redes_sociales,
+                                                linkedin: e.target.value
+                                            })}
+                                            placeholder="https://linkedin.com/company/empresa"
+                                            className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                        />
+                                    </div>
+
+                                    <div className="flex items-center rounded-xl overflow-hidden border border-theme-border bg-slate-100/70 dark:bg-slate-900/40">
+                                        <span className="w-10 flex items-center justify-center text-emerald-600 font-bold text-xs border-r border-theme-border/60">
+                                            🌐
+                                        </span>
+                                        <input
+                                            type="url"
+                                            value={empresaFormData.redes_sociales?.google || ''}
+                                            onChange={(e) => setEmpresaFormData('redes_sociales', {
+                                                ...empresaFormData.redes_sociales,
+                                                google: e.target.value
+                                            })}
+                                            placeholder="https://google.com/search?q=empresa o sitio corporativo"
+                                            className="w-full bg-transparent border-0 p-3 text-xs text-theme-text focus:ring-0 focus:outline-none"
+                                        />
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* SECCIÓN 7: TESTIMONIOS */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-4">
+                                <div className="flex items-center justify-between border-b border-theme-border/60 pb-3">
+                                    <h3 className="text-sm font-black text-theme-text">Testimonios</h3>
+                                    <button
+                                        type="button"
+                                        onClick={addTestimonio}
+                                        className="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                                    >
+                                        <PlusIcon className="w-4 h-4" />
+                                        <span>Agregar testimonio</span>
+                                    </button>
+                                </div>
+
+                                {(empresaFormData.testimonios || []).length > 0 ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        {empresaFormData.testimonios.map((t, idx) => (
+                                            <div key={idx} className="p-4 rounded-2xl bg-theme-bg border border-theme-border flex items-start justify-between gap-3">
+                                                <div className="space-y-1">
+                                                    <strong className="text-xs font-black text-theme-text block">{t.autor}</strong>
+                                                    <span className="text-[10px] text-teal-600 dark:text-teal-400 font-bold block">{t.cargo}</span>
+                                                    <p className="text-xs text-theme-text/80 italic mt-1 leading-relaxed">"{t.texto}"</p>
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => removeTestimonio(idx)}
+                                                    className="p-1.5 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/40 rounded-lg transition-colors"
+                                                    title="Eliminar testimonio"
+                                                >
+                                                    <TrashIcon className="w-4 h-4" />
+                                                </button>
+                                            </div>
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-6 text-theme-text/50 text-xs">
+                                        No has añadido testimonios de colaboradores o pasantes aún.
+                                    </div>
+                                )}
+                            </div>
+
+                            {/* BOTÓN FINAL DE GUARDAR */}
+                            <div className="pt-2">
+                                <button
+                                    type="submit"
+                                    disabled={savingEmpresaData}
+                                    className="px-8 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-md transition-all cursor-pointer disabled:opacity-50 flex items-center gap-2"
+                                >
+                                    <span>💾</span>
+                                    <span>{savingEmpresaData ? 'Guardando cambios...' : 'Guardar cambios'}</span>
+                                </button>
+                            </div>
+                        </form>
                     </div>
                 )}
             </div>

@@ -3,7 +3,7 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { VideoCameraIcon, CalendarDaysIcon } from '@/Components/Icons';
 
-export default function Show({ postulacion, mensajes = [] }) {
+export default function Show({ postulacion, mensajes = [], isReadOnly = false }) {
     const { auth } = usePage().props;
     const currentUser = auth?.user;
     const messagesEndRef = useRef(null);
@@ -85,16 +85,22 @@ export default function Show({ postulacion, mensajes = [] }) {
                         </div>
                     </div>
 
-                    {/* Botón Generador de Google Meet */}
-                    <button
-                        onClick={generarMeet}
-                        disabled={processingMeet}
-                        className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-50 cursor-pointer"
-                        title="Crear enlace de reunión en Google Meet"
-                    >
-                        <VideoCameraIcon className="w-4 h-4 text-blue-100" />
-                        <span className="hidden sm:inline">Generar Google Meet</span>
-                    </button>
+                    {/* Botón Generador de Google Meet (Solo para Empresa, Oculto para el Estudiante) */}
+                    {isReadOnly ? (
+                        <span className="px-3 py-1 rounded-full text-[10px] font-black bg-purple-100 text-purple-700 dark:bg-purple-950 dark:text-purple-300 border border-purple-300 dark:border-purple-800 flex items-center gap-1">
+                            <span>🛡️ Modo Supervisión</span>
+                        </span>
+                    ) : currentUser?.rol_nombre !== 'ESTUDIANTE' && currentUser?.rol_id !== 3 && currentUser?.id !== postulacion?.estudiante?.user_id ? (
+                        <button
+                            onClick={generarMeet}
+                            disabled={processingMeet}
+                            className="px-3.5 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 shadow-xs transition-all disabled:opacity-50 cursor-pointer"
+                            title="Crear enlace de reunión en Google Meet"
+                        >
+                            <VideoCameraIcon className="w-4 h-4 text-blue-100" />
+                            <span className="hidden sm:inline">Generar Google Meet</span>
+                        </button>
+                    ) : null}
                 </div>
 
                 {/* CUERPO DE MENSAJES (SCROLLABLE) */}
@@ -172,24 +178,31 @@ export default function Show({ postulacion, mensajes = [] }) {
                     <div ref={messagesEndRef} />
                 </div>
 
-                {/* FOOTER INPUT DE MENSAJE */}
+                {/* FOOTER INPUT DE MENSAJE (O NOTA DE SOLO LECTURA EN MODO SUPERVISIÓN) */}
                 <div className="bg-theme-card border border-theme-border rounded-b-3xl p-3 shadow-sm shrink-0">
-                    <form onSubmit={enviarMensaje} className="flex gap-2">
-                        <input
-                            type="text"
-                            value={data.mensaje}
-                            onChange={(e) => setData('mensaje', e.target.value)}
-                            placeholder="Escribe tu mensaje aquí..."
-                            className="flex-1 text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                        />
-                        <button
-                            type="submit"
-                            disabled={processing || !data.mensaje.trim()}
-                            className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md disabled:opacity-40"
-                        >
-                            Enviar
-                        </button>
-                    </form>
+                    {!isReadOnly ? (
+                        <form onSubmit={enviarMensaje} className="flex gap-2">
+                            <input
+                                type="text"
+                                value={data.mensaje}
+                                onChange={(e) => setData('mensaje', e.target.value)}
+                                placeholder="Escribe tu mensaje aquí..."
+                                className="flex-1 text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-4 py-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            />
+                            <button
+                                type="submit"
+                                disabled={processing || !data.mensaje.trim()}
+                                className="px-5 py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md disabled:opacity-40"
+                            >
+                                Enviar
+                            </button>
+                        </form>
+                    ) : (
+                        <div className="p-3 text-center text-xs font-semibold text-theme-text/80 bg-blue-50/60 dark:bg-blue-950/30 rounded-2xl border border-blue-200 dark:border-blue-900 flex items-center justify-center gap-2">
+                            <span className="text-blue-600 dark:text-blue-400 font-black">🛡️ Supervisión Institucional:</span>
+                            <span>Esta conversación está en modo de solo lectura para fines de auditoría y convalidación académica de la FICCT.</span>
+                        </div>
+                    )}
                 </div>
             </div>
         </DashboardLayout>

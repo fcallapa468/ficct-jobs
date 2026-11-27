@@ -31,35 +31,44 @@ class RegisteredUserController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
+        $esEmpresa = $request->tipo_cuenta === 'empresa';
+
         $request->validate([
             'tipo_cuenta' => ['required', 'in:estudiante,empresa'],
-            'name' => ['required', 'string', 'max:150'],
+            'name' => ['required', 'string', 'max:150', 'regex:/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/'],
             'email' => ['required', 'string', 'lowercase', 'email', 'max:150', 'unique:users,email'],
-            'ci' => ['required', 'string', 'max:20', 'unique:users,ci'],
-            'telefono' => ['required', 'string', 'max:25'],
+            'ci' => [$esEmpresa ? 'nullable' : 'required', 'string', 'max:20', 'unique:users,ci'],
+            'telefono' => ['required', 'string', 'regex:/^[0-9]{7,10}$/'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             // Campos opcionales según el tipo
             'ru' => ['nullable', 'string', 'max:30'],
             'carrera' => ['nullable', 'string', 'max:100'],
-            'nit' => ['nullable', 'string', 'max:30'],
+            'nit' => [$esEmpresa ? 'required' : 'nullable', 'string', 'max:30'],
             'razon_social' => ['nullable', 'string', 'max:150'],
         ], [
             'name.required' => 'El nombre completo o de la organización es obligatorio.',
+            'name.regex' => 'El nombre solo debe contener letras y espacios (sin números ni símbolos).',
             'email.required' => 'El correo electrónico es obligatorio.',
-            'email.email' => 'Debe ingresar un correo electrónico válido.',
+            'email.email' => 'Debe ingresar un formato de correo electrónico válido (ej. usuario@dominio.com).',
             'email.unique' => 'Este correo electrónico ya se encuentra registrado en el sistema.',
             'ci.required' => 'El documento de identidad o representante es obligatorio.',
             'ci.unique' => 'Este número de documento ya está registrado.',
             'telefono.required' => 'El número de teléfono es obligatorio.',
+            'telefono.regex' => 'El número de teléfono solo debe contener números (entre 7 y 10 dígitos).',
+            'nit.required' => 'El NIT de la empresa es obligatorio.',
             'password.required' => 'La contraseña es obligatoria.',
             'password.confirmed' => 'La confirmación de la contraseña no coincide.',
         ]);
 
-        $rolId = $request->tipo_cuenta === 'empresa' ? 4 : 3;
+        $rolId = $esEmpresa ? 4 : 3;
+
+        $ciValue = $esEmpresa
+            ? ($request->ci ?: ('NIT-' . substr(preg_replace('/[^0-9]/', '', $request->nit ?? (string) rand(1000000, 9999999)), 0, 15)))
+            : $request->ci;
 
         $user = User::create([
             'rol_id' => $rolId,
-            'ci' => $request->ci,
+            'ci' => $ciValue,
             'name' => $request->name,
             'email' => $request->email,
             'password' => Hash::make($request->password),
@@ -85,6 +94,9 @@ class RegisteredUserController extends Controller
                 'razon_social' => $request->razon_social ?? $request->name,
                 'nombre_comercial' => $request->name,
                 'sector_industrial' => 'Tecnología e Información',
+                'direccion' => 'Santa Cruz de la Sierra, Bolivia',
+                'sitio_web' => 'https://ficct.uagrm.bo',
+                'descripcion' => 'Empresa empleadora registrada en la Bolsa de Trabajos FICCT.',
                 'representante_legal' => $request->name,
                 'telefono_contacto' => $request->telefono,
                 'verificada' => false,

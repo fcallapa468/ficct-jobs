@@ -10,6 +10,7 @@ use App\Models\Entrevista;
 use App\Models\Empresa;
 use App\Models\User;
 use App\Models\BitacoraAcceso;
+use App\Models\Oferta;
 use Illuminate\Support\Str;
 
 class ChatController extends Controller
@@ -112,8 +113,72 @@ class ChatController extends Controller
             })
             ->get();
 
+            // Historial de publicaciones de la empresa con todos sus postulantes y CVs
+            $misOfertasConPostulantes = Oferta::with([
+                'area',
+                'postulaciones' => function ($q) {
+                    $q->with([
+                        'estudiante.user',
+                        'entrevistas',
+                        'mensajes' => fn ($m) => $m->latest()->limit(1),
+                    ])->orderBy('id', 'desc');
+                },
+            ])
+            ->where('empresa_id', $empresa ? $empresa->id : 0)
+            ->orderBy('created_at', 'desc')
+            ->get()
+            ->map(function ($oferta) {
+                return [
+                    'id' => $oferta->id,
+                    'titulo' => $oferta->titulo,
+                    'descripcion' => $oferta->descripcion,
+                    'area' => $oferta->area?->nombre,
+                    'modalidad' => $oferta->modalidad,
+                    'salario' => $oferta->salario,
+                    'ubicacion' => $oferta->ubicacion,
+                    'estado' => $oferta->estado,
+                    'duracion_meses' => $oferta->duracion_meses ?: 3,
+                    'fecha_publicacion' => $oferta->fecha_publicacion,
+                    'fecha_cierre' => $oferta->fecha_cierre,
+                    'postulaciones_count' => $oferta->postulaciones->count(),
+                    'postulaciones' => $oferta->postulaciones->map(function ($p) {
+                        return [
+                            'id' => $p->id,
+                            'estudiante_id' => $p->estudiante_id,
+                            'nombre' => $p->estudiante->user->name,
+                            'email' => $p->estudiante->user->email,
+                            'telefono' => $p->estudiante->user->telefono,
+                            'foto_perfil' => $p->estudiante->user->avatar_url,
+                            'registro_universitario' => $p->estudiante->ru,
+                            'carrera' => $p->estudiante->carrera,
+                            'semestre' => $p->estudiante->semestre,
+                            'cv_url' => $p->cv_adjunto_url ?: $p->estudiante->cv_url,
+                            'estado' => $p->estado,
+                            'fecha_postulacion' => $p->fecha_postulacion,
+                            'fecha_inicio_pasantia' => $p->fecha_inicio_pasantia,
+                            'fecha_fin_pasantia' => $p->fecha_fin_pasantia,
+                            'duracion_meses' => $p->duracion_meses,
+                            'ultimo_mensaje' => $p->mensajes->first()?->mensaje,
+                            'tiene_entrevista' => $p->entrevistas->isNotEmpty(),
+                        ];
+                    }),
+                ];
+            });
+
+            $postulacionIds = $postulaciones->pluck('id');
+            $mensajesPorPostulacion = Mensaje::whereIn('postulacion_id', $postulacionIds)
+                ->with('remitente')
+                ->orderBy('created_at', 'asc')
+                ->get()
+                ->groupBy('postulacion_id');
+
+            $initialSelectedId = $request->query('c') ?: ($postulaciones->first()?->id);
+
             return Inertia::render('Chat/Index', [
                 'conversaciones' => $postulaciones,
+                'mensajesPorPostulacion' => $mensajesPorPostulacion,
+                'initialSelectedId' => $initialSelectedId ? (int)$initialSelectedId : null,
+                'misOfertas' => $misOfertasConPostulantes,
                 'canalDirector' => $canalDirector,
                 'rol' => 'EMPRESA',
             ]);
@@ -127,8 +192,19 @@ class ChatController extends Controller
         ->where('estudiante_id', $estudiante ? $estudiante->id : 0)
         ->get();
 
+        $postulacionIds = $postulaciones->pluck('id');
+        $mensajesPorPostulacion = Mensaje::whereIn('postulacion_id', $postulacionIds)
+            ->with('remitente')
+            ->orderBy('created_at', 'asc')
+            ->get()
+            ->groupBy('postulacion_id');
+
+        $initialSelectedId = $request->query('c') ?: ($postulaciones->first()?->id);
+
         return Inertia::render('Chat/Index', [
             'conversaciones' => $postulaciones,
+            'mensajesPorPostulacion' => $mensajesPorPostulacion,
+            'initialSelectedId' => $initialSelectedId ? (int)$initialSelectedId : null,
             'rol' => 'ESTUDIANTE',
         ]);
     }
@@ -259,13 +335,37 @@ class ChatController extends Controller
         $user = $request->user();
         $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user', 'entrevistas'])->findOrFail($postulacionId);
 
+        $isEstudiante = $user->id === $postulacion->estudiante->user_id;
+        $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
+        $isSupervision = $user->isDirector() || $user->isSecretaria();
+
+        if (!$isEstudiante && !$isEmpresa && !$isSupervision) {
+            abort(403, 'No tienes autorización para acceder a esta conversación.');
+        }
+
+        // Redirigir a la vista integrada de dos columnas (Chat split-view)
+        if (!$isSupervision) {
+            return redirect()->route('chat.index', ['c' => $postulacionId]);
+        }
+
         // Marcar como leídos los mensajes dirigidos a este usuario
         Mensaje::where('postulacion_id', $postulacion->id)
             ->where('destinatario_id', $user->id)
             ->where('leido', false)
             ->update(['leido' => true]);
 
+        $estudianteUserId = $postulacion->estudiante->user_id;
+        $empresaUserId = $postulacion->oferta->empresa->user_id;
+
+        // Aislamiento estricto: Solo mensajes intercambiados entre el candidato y la empresa
         $mensajes = Mensaje::where('postulacion_id', $postulacion->id)
+            ->where(function ($q) use ($estudianteUserId, $empresaUserId) {
+                $q->where(function ($sub) use ($estudianteUserId, $empresaUserId) {
+                    $sub->where('remitente_id', $estudianteUserId)->where('destinatario_id', $empresaUserId);
+                })->orWhere(function ($sub) use ($estudianteUserId, $empresaUserId) {
+                    $sub->where('remitente_id', $empresaUserId)->where('destinatario_id', $estudianteUserId);
+                });
+            })
             ->with(['remitente'])
             ->orderBy('created_at', 'asc')
             ->get();
@@ -273,6 +373,7 @@ class ChatController extends Controller
         return Inertia::render('Chat/Show', [
             'postulacion' => $postulacion,
             'mensajes' => $mensajes,
+            'isReadOnly' => $isSupervision,
         ]);
     }
 
@@ -284,13 +385,21 @@ class ChatController extends Controller
         $user = $request->user();
         $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
 
+        $isEstudiante = $user->id === $postulacion->estudiante->user_id;
+        $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
+
+        // Aislamiento estricto: Solo el candidato y la empresa pueden chatear en este hilo
+        if (!$isEstudiante && !$isEmpresa) {
+            abort(403, 'Solo el postulante y la empresa reclutadora pueden enviar mensajes en este chat de postulación.');
+        }
+
         $request->validate([
             'mensaje' => ['required', 'string', 'max:2000'],
             'meet_url' => ['nullable', 'url'],
         ]);
 
         // Determinar el destinatario
-        $destinatarioId = ($user->id === $postulacion->estudiante->user_id)
+        $destinatarioId = $isEstudiante
             ? $postulacion->oferta->empresa->user_id
             : $postulacion->estudiante->user_id;
 
@@ -314,10 +423,21 @@ class ChatController extends Controller
         $user = $request->user();
         $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
 
+        $isEstudiante = $user->id === $postulacion->estudiante->user_id;
+        $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
+
+        if ($isEstudiante) {
+            abort(403, 'Los postulantes no tienen autorización para generar enlaces de Google Meet.');
+        }
+
+        if (!$isEmpresa && !$user->isDirector()) {
+            abort(403, 'No tienes autorización para generar entrevistas en este chat.');
+        }
+
         $code = Str::lower(Str::random(3)) . '-' . Str::lower(Str::random(4)) . '-' . Str::lower(Str::random(3));
         $meetUrl = "https://meet.google.com/{$code}";
 
-        $destinatarioId = ($user->id === $postulacion->estudiante->user_id)
+        $destinatarioId = $isEstudiante
             ? $postulacion->oferta->empresa->user_id
             : $postulacion->estudiante->user_id;
 

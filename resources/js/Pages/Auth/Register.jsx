@@ -91,14 +91,22 @@ export default function Register() {
                 </div>
 
                 <form onSubmit={submit} className="space-y-4">
+                    {Object.keys(errors).length > 0 && (
+                        <div className="p-3 rounded-xl bg-red-500/10 border border-red-500/30 text-red-600 text-xs font-medium space-y-1">
+                            {Object.values(errors).map((err, idx) => (
+                                <p key={idx}>• {err}</p>
+                            ))}
+                        </div>
+                    )}
+
                     <div>
                         <label className="block text-xs font-bold text-theme-text mb-1">
-                            {data.tipo_cuenta === 'estudiante' ? 'Nombre Completo' : 'Nombre de la Empresa o Representante'}
+                            {data.tipo_cuenta === 'estudiante' ? 'Nombre Completo (Solo letras)' : 'Nombre de la Empresa o Representante (Solo letras)'}
                         </label>
                         <input
                             type="text"
                             value={data.name}
-                            onChange={(e) => setData('name', e.target.value)}
+                            onChange={(e) => setData('name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))}
                             required
                             placeholder="Ej. Carlos Mendoza"
                             className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -121,13 +129,14 @@ export default function Register() {
                         </div>
 
                         <div>
-                            <label className="block text-xs font-bold text-theme-text mb-1">Teléfono o Celular</label>
+                            <label className="block text-xs font-bold text-theme-text mb-1">Teléfono o Celular (Solo números)</label>
                             <input
                                 type="tel"
+                                maxLength={10}
                                 value={data.telefono}
-                                onChange={(e) => setData('telefono', e.target.value)}
-                                placeholder="+591 70000000"
-                                className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                onChange={(e) => setData('telefono', e.target.value.replace(/[^0-9]/g, ''))}
+                                placeholder="70000000"
+                                className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono"
                             />
                             {errors.telefono && <p className="mt-1 text-xs text-red-600 font-semibold">{errors.telefono}</p>}
                         </div>
@@ -168,6 +177,7 @@ export default function Register() {
                                     placeholder="Ej. 1029384756"
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
+                                {errors.nit && <p className="mt-1 text-xs text-red-600 font-semibold">{errors.nit}</p>}
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-theme-text mb-1">Razón Social</label>
@@ -178,6 +188,7 @@ export default function Register() {
                                     placeholder="Empresa S.R.L."
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
+                                {errors.razon_social && <p className="mt-1 text-xs text-red-600 font-semibold">{errors.razon_social}</p>}
                             </div>
                         </div>
                     )}

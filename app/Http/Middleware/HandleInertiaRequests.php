@@ -58,7 +58,171 @@ class HandleInertiaRequests extends Middleware
             'unread_messages_count' => fn () => $user 
                 ? Mensaje::where('destinatario_id', $user->id)->where('leido', false)->count() 
                 : 0,
+            'notificaciones' => fn () => $user ? self::obtenerNotificaciones($user) : [],
             'visitas_pagina' => $request->attributes->get('visitas_pagina_actual', 1),
         ]);
+    }
+
+    /**
+     * Obtener lista consolidada de recordatorios y alertas del usuario según su rol.
+     */
+    public static function obtenerNotificaciones($user): array
+    {
+        $notificaciones = [];
+
+        try {
+            // 1. DIRECTOR (1) Y SECRETARÍA (2)
+            if ($user->rol_id === 1 || $user->rol_id === 2) {
+                // Pasantías concluidas o vencidas que no tienen evaluación registrada
+                $pasantiasSinEval = \App\Models\Postulacion::with(['estudiante.user', 'oferta.empresa'])
+                    ->where('estado', 'CONTRATADO')
+                    ->whereNotNull('fecha_fin_pasantia')
+                    ->where('fecha_fin_pasantia', '<=', now()->addDays(15)->toDateString())
+                    ->whereDoesntHave('evaluaciones', fn ($q) => $q->where('tipo_evaluacion', 'EMPRESA_A_PASANTE'))
+                    ->orderBy('fecha_fin_pasantia', 'asc')
+                    ->limit(4)
+                    ->get();
+
+                foreach ($pasantiasSinEval as $p) {
+                    $fecha = $p->fecha_fin_pasantia ? \Carbon\Carbon::parse($p->fecha_fin_pasantia)->format('d/m/y') : '';
+                    $notificaciones[] = [
+                        'id' => 'pas_' . $p->id,
+                        'tipo' => 'PASANTIA_VENCIDA',
+                        'titulo' => 'Pasantía concluida sin informe',
+                        'mensaje' => "La pasantía de {$p->estudiante?->user?->name} en {$p->oferta?->empresa?->nombre_comercial} finalizó ({$fecha}). Solicita la valoración a la empresa.",
+                        'ruta' => route('dashboard', ['tab' => 'estudiantes', 'ru' => $p->estudiante?->ru]),
+                        'icono' => '🎓',
+                        'urgente' => true,
+                    ];
+                }
+
+                // Solicitudes de Cita / Nuevos Registros de Empresas pendientes
+                if (\Illuminate\Support\Facades\Schema::hasTable('citas_validacion')) {
+                    $citasPendientes = \Illuminate\Support\Facades\DB::table('citas_validacion')
+                        ->where('estado', 'PENDIENTE')
+                        ->latest()
+                        ->limit(5)
+                        ->get();
+
+                    foreach ($citasPendientes as $cita) {
+                        $fecha = $cita->fecha_sugerida ? \Carbon\Carbon::parse($cita->fecha_sugerida)->format('d/m/y') : '';
+                        $notificaciones[] = [
+                            'id' => 'cita_' . $cita->id,
+                            'tipo' => 'SOLICITUD_CITA_EMPRESA',
+                            'titulo' => 'Nueva Solicitud de Empresa / Cita',
+                            'mensaje' => "La empresa '{$cita->empresa_nombre}' solicita cita de validación ({$cita->modalidad} - {$fecha}). Rep: {$cita->representante}.",
+                            'ruta' => route('dashboard', ['tab' => 'empresas', 'subtab' => 'pendientes']),
+                            'icono' => '🏢',
+                            'urgente' => true,
+                        ];
+                    }
+                }
+
+                // Empresas registradas pendientes de verificación oficial
+                $empresasPendientes = \App\Models\Empresa::where('verificada', false)->latest()->limit(5)->get();
+                foreach ($empresasPendientes as $emp) {
+                    $notificaciones[] = [
+                        'id' => 'emp_' . $emp->id,
+                        'tipo' => 'EMPRESA_PENDIENTE',
+                        'titulo' => 'Nueva Solicitud de Empresa',
+                        'mensaje' => "La empresa '{$emp->nombre_comercial}' solicita acreditación para publicar convocatorias.",
+                        'ruta' => route('dashboard', ['tab' => 'empresas', 'subtab' => 'pendientes']),
+                        'icono' => '🏢',
+                        'urgente' => true,
+                    ];
+                }
+            }
+
+            // 2. EMPRESA (4)
+            if ($user->rol_id === 4) {
+                $empresa = $user->empresa;
+                if ($empresa) {
+                    if (!$empresa->verificada) {
+                        $notificaciones[] = [
+                            'id' => 'emp_verif_pend',
+                            'tipo' => 'AVISO',
+                            'titulo' => 'Cuenta en Revisión Institucional',
+                            'mensaje' => 'Tu registro corporativo está siendo revisado por la Dirección de Carrera para su acreditación.',
+                            'ruta' => route('dashboard'),
+                            'icono' => '⏳',
+                            'urgente' => false,
+                        ];
+                    }
+
+                    // Pasantes contratados que requieren evaluación
+                    $pendientesEval = \App\Models\Postulacion::with(['estudiante.user', 'oferta'])
+                        ->whereHas('oferta', fn ($q) => $q->where('empresa_id', $empresa->id))
+                        ->where('estado', 'CONTRATADO')
+                        ->whereNotNull('fecha_fin_pasantia')
+                        ->where('fecha_fin_pasantia', '<=', now()->addDays(15)->toDateString())
+                        ->whereDoesntHave('evaluaciones', fn ($q) => $q->where('tipo_evaluacion', 'EMPRESA_A_PASANTE'))
+                        ->limit(4)
+                        ->get();
+
+                    foreach ($pendientesEval as $p) {
+                        $fecha = $p->fecha_fin_pasantia ? \Carbon\Carbon::parse($p->fecha_fin_pasantia)->format('d/m/y') : '';
+                        $notificaciones[] = [
+                            'id' => 'eval_pas_' . $p->id,
+                            'tipo' => 'EVALUACION_PENDIENTE',
+                            'titulo' => 'Calificación de pasante pendiente',
+                            'mensaje' => "El periodo de {$p->estudiante?->user?->name} en '{$p->oferta?->titulo}' venció ({$fecha}). Emite el informe para la Dirección.",
+                            'ruta' => route('dashboard', ['tab' => 'candidatos']),
+                            'icono' => '📝',
+                            'urgente' => true,
+                        ];
+                    }
+                }
+            }
+
+            // 3. ESTUDIANTE (3)
+            if ($user->rol_id === 3) {
+                $estudiante = $user->estudiante;
+                if ($estudiante) {
+                    $pasantiaEval = \App\Models\Postulacion::with(['oferta.empresa'])
+                        ->where('estudiante_id', $estudiante->id)
+                        ->where('estado', 'CONTRATADO')
+                        ->whereNotNull('fecha_fin_pasantia')
+                        ->where('fecha_fin_pasantia', '<=', now()->addDays(15)->toDateString())
+                        ->whereDoesntHave('evaluaciones', fn ($q) => $q->where('tipo_evaluacion', 'PASANTE_A_EMPRESA'))
+                        ->limit(3)
+                        ->get();
+
+                    foreach ($pasantiaEval as $p) {
+                        $notificaciones[] = [
+                            'id' => 'eval_emp_' . $p->id,
+                            'tipo' => 'EVALUACION_EMPRESA',
+                            'titulo' => 'Cierre de pasantía laboral',
+                            'mensaje' => "Tu periodo en {$p->oferta?->empresa?->nombre_comercial} ha finalizado. Califica tu experiencia para el Director.",
+                            'ruta' => route('dashboard'),
+                            'icono' => '🎓',
+                            'urgente' => true,
+                        ];
+                    }
+
+                    $cambiosEstado = \App\Models\Postulacion::with('oferta.empresa')
+                        ->where('estudiante_id', $estudiante->id)
+                        ->whereIn('estado', ['ENTREVISTA', 'CONTRATADO', 'PRESELECCIONADO'])
+                        ->latest('updated_at')
+                        ->limit(3)
+                        ->get();
+
+                    foreach ($cambiosEstado as $ce) {
+                        $notificaciones[] = [
+                            'id' => 'post_av_' . $ce->id,
+                            'tipo' => 'AVANCE_POSTULACION',
+                            'titulo' => "Postulación en {$ce->estado}",
+                            'mensaje' => "Tu candidatura para '{$ce->oferta?->titulo}' con {$ce->oferta?->empresa?->nombre_comercial} está en etapa {$ce->estado}.",
+                            'ruta' => route('dashboard'),
+                            'icono' => '🚀',
+                            'urgente' => false,
+                        ];
+                    }
+                }
+            }
+        } catch (\Throwable $e) {
+            // Silencioso
+        }
+
+        return $notificaciones;
     }
 }

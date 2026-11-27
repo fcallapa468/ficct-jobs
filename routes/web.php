@@ -53,12 +53,15 @@ Route::middleware(['auth'])->group(function () {
     // Gestión de vacantes por empresas
     Route::post('/dashboard/ofertas', [DashboardController::class, 'storeOferta'])->name('dashboard.ofertas.store');
     Route::patch('/dashboard/ofertas/{id}/estado', [DashboardController::class, 'cambiarEstadoOferta'])->name('dashboard.ofertas.estado');
+    Route::post('/dashboard/empresa/perfil-usuario', [DashboardController::class, 'actualizarPerfilUsuarioEmpresa'])->name('dashboard.empresa.perfil_usuario');
+    Route::post('/dashboard/empresa/perfil-empresa', [DashboardController::class, 'actualizarPerfilEmpresa'])->name('dashboard.empresa.perfil_empresa');
 
     // Postulaciones a vacantes
     Route::post('/ofertas/{id}/postular', [PortalController::class, 'postular'])->name('ofertas.postular');
 
-    // Gestión de etapas y citas de entrevista
+    // Gestión de etapas, renovación y citas de entrevista
     Route::patch('/dashboard/postulaciones/{id}/estado', [DashboardController::class, 'updatePostulacionEstado'])->name('dashboard.postulaciones.estado');
+    Route::post('/dashboard/postulaciones/{id}/renovar', [DashboardController::class, 'renovarPasantia'])->name('dashboard.postulaciones.renovar');
     Route::post('/dashboard/postulaciones/{id}/entrevista', [DashboardController::class, 'agendarEntrevista'])->name('dashboard.postulaciones.entrevista');
     Route::post('/dashboard/evaluaciones', [DashboardController::class, 'guardarEvaluacion'])->name('dashboard.evaluaciones.guardar');
 
@@ -66,6 +69,7 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/ofertas/{id}/moderar', [DashboardController::class, 'moderarOferta'])->name('dashboard.ofertas.moderar');
     Route::post('/dashboard/empresas/{id}/verificar', [DashboardController::class, 'toggleVerificarEmpresa'])->name('dashboard.empresas.verificar');
     Route::post('/dashboard/empresas/{id}/moderar', [DashboardController::class, 'moderarEmpresa'])->name('dashboard.empresas.moderar');
+    Route::patch('/dashboard/citas/{id}/estado', [DashboardController::class, 'actualizarEstadoCita'])->name('dashboard.citas.estado');
 
     // Chat Directo Estudiante - Reclutador (con Google Meet)
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');
@@ -81,6 +85,7 @@ Route::middleware(['auth'])->group(function () {
     // Perfil de Usuario
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
+    Route::post('/profile', [ProfileController::class, 'update']);
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 });
 

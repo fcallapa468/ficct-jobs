@@ -121,10 +121,10 @@ export default function AppLayout({ children }) {
                                 <div className="flex items-center gap-2">
                                     <Link
                                         href={route('dashboard')}
-                                        className="text-xs font-bold px-3 py-1.5 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400 border border-blue-600/20 hover:bg-blue-600 hover:text-white transition-all flex items-center gap-1.5 shadow-xs"
+                                        className="text-xs font-bold px-3 py-1.5 rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-all flex items-center gap-1.5 shadow-xs"
                                     >
-                                        <ChartBarIcon className="w-4 h-4" />
-                                        <span className="hidden md:inline">
+                                        <ChartBarIcon className="w-4 h-4 text-white" />
+                                        <span>
                                             {auth.user.rol_nombre === 'DIRECTOR' ? 'Panel de Dirección' : 'Mi Panel'}
                                         </span>
                                     </Link>

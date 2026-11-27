@@ -26,6 +26,37 @@ export default function ReelsCarousel({ reels = [] }) {
         setSelectedReel(null);
     };
 
+    const getVideoType = (url = '') => {
+        if (!url) return 'none';
+        if (url.includes('youtube.com/shorts/') || url.includes('youtu.be/') || url.includes('youtube.com/watch')) {
+            return 'youtube';
+        }
+        if (url.includes('tiktok.com')) {
+            return 'tiktok';
+        }
+        return 'video';
+    };
+
+    const getYouTubeEmbedUrl = (url = '') => {
+        let videoId = '';
+        if (url.includes('/shorts/')) {
+            videoId = url.split('/shorts/')[1]?.split('?')[0];
+        } else if (url.includes('youtu.be/')) {
+            videoId = url.split('youtu.be/')[1]?.split('?')[0];
+        } else if (url.includes('watch?v=')) {
+            videoId = url.split('watch?v=')[1]?.split('&')[0];
+        }
+        return videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&loop=1` : url;
+    };
+
+    const getTikTokEmbedUrl = (url = '') => {
+        const match = url.match(/video\/(\d+)/);
+        if (match && match[1]) {
+            return `https://www.tiktok.com/embed/v2/${match[1]}`;
+        }
+        return url;
+    };
+
     const toggleLike = () => {
         if (!selectedReel) return;
         axios.post(route('reels.like', selectedReel.id))
@@ -109,14 +140,36 @@ export default function ReelsCarousel({ reels = [] }) {
                             ✕
                         </button>
 
-                        <video
-                            ref={videoRef}
-                            src={selectedReel.video_url}
-                            className="w-full h-full object-cover"
-                            controls
-                            autoPlay
-                            loop
-                        />
+                        {getVideoType(selectedReel.video_url) === 'youtube' && (
+                            <iframe
+                                src={getYouTubeEmbedUrl(selectedReel.video_url)}
+                                title={selectedReel.titulo}
+                                className="w-full h-full border-0"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                            />
+                        )}
+
+                        {getVideoType(selectedReel.video_url) === 'tiktok' && (
+                            <iframe
+                                src={getTikTokEmbedUrl(selectedReel.video_url)}
+                                title={selectedReel.titulo}
+                                className="w-full h-full border-0 bg-black"
+                                allow="autoplay"
+                                allowFullScreen
+                            />
+                        )}
+
+                        {getVideoType(selectedReel.video_url) === 'video' && (
+                            <video
+                                ref={videoRef}
+                                src={selectedReel.video_url}
+                                className="w-full h-full object-cover"
+                                controls
+                                autoPlay
+                                loop
+                            />
+                        )}
 
                         {/* Overlay Inferior */}
                         <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black via-black/80 to-transparent p-5 text-white flex flex-col gap-3">

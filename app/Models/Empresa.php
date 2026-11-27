@@ -17,17 +17,31 @@ class Empresa extends Model
         'razon_social',
         'nombre_comercial',
         'sector_industrial',
+        'tipo_sector',
         'direccion',
+        'pais',
+        'ubicacion',
         'sitio_web',
         'telefono_contacto',
         'representante_legal',
         'descripcion',
         'logo_url',
+        'banner_url',
+        'color_marca',
+        'color_cabecera_fondo',
+        'color_cabecera_texto',
+        'video_youtube',
+        'galeria',
+        'redes_sociales',
+        'testimonios',
         'verificada',
     ];
 
     protected $casts = [
         'verificada' => 'boolean',
+        'galeria' => 'array',
+        'redes_sociales' => 'array',
+        'testimonios' => 'array',
     ];
 
     public function user()

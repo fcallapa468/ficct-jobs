@@ -220,13 +220,13 @@ export default function Home({ reels = [], ofertas = [], areas = [], empresas = 
                 </section>
 
                 {/* ========================================================= */}
-                {/* VACANTES DESTACADAS */}
+                {/* VACANTES DISPONIBLES */}
                 {/* ========================================================= */}
                 <section>
                     <div className="flex items-center justify-between mb-5">
                         <div>
                             <h2 className="text-xl sm:text-2xl font-black text-theme-text tracking-tight">
-                                Vacantes Destacadas
+                                Vacantes Disponibles
                             </h2>
                             <p className="text-xs text-theme-text/60 mt-0.5">
                                 Oportunidades laborales y pasantías verificadas recientemente

@@ -18,9 +18,12 @@ class ProfileController extends Controller
      */
     public function edit(Request $request): Response
     {
+        $user = $request->user()->load(['estudiante', 'empresa']);
         return Inertia::render('Profile/Edit', [
-            'mustVerifyEmail' => $request->user() instanceof MustVerifyEmail,
+            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
             'status' => session('status'),
+            'estudiante' => $user->estudiante,
+            'empresa' => $user->empresa,
         ]);
     }
 
@@ -35,15 +38,57 @@ class ProfileController extends Controller
         if (array_key_exists('foto_perfil', $validatedData)) {
             unset($validatedData['foto_perfil']);
         }
+        if (array_key_exists('cv_pdf', $validatedData)) {
+            unset($validatedData['cv_pdf']);
+        }
+
+        // Separar campos de estudiante
+        $estudianteFields = [
+            'carrera',
+            'semestre',
+            'ru',
+            'perfil_profesional',
+            'formacion_academica',
+            'experiencia_laboral',
+            'cursos_certificaciones',
+            'subtitulo_profesion',
+            'fecha_nacimiento',
+            'expedicion_ci',
+            'ciudad',
+            'disponibilidad_reubicacion',
+            'licencia_conducir',
+            'pretension_salarial',
+            'estado_civil',
+            'vehiculo_propio',
+            'estado_busqueda',
+            'genero',
+            'idiomas',
+        ];
+        $estudianteData = [];
+        foreach ($estudianteFields as $f) {
+            if (array_key_exists($f, $validatedData)) {
+                $estudianteData[$f] = $validatedData[$f];
+                unset($validatedData[$f]);
+            }
+        }
+        if (array_key_exists('disponibilidad_reubicacion', $estudianteData)) {
+            $estudianteData['disponibilidad_reubicacion'] = filter_var($estudianteData['disponibilidad_reubicacion'], FILTER_VALIDATE_BOOLEAN);
+        }
 
         $user->fill($validatedData);
 
         if ($request->hasFile('foto_perfil')) {
             if ($user->foto_perfil && !str_starts_with($user->foto_perfil, 'http')) {
-                Storage::disk('public')->delete($user->foto_perfil);
+                Storage::disk('public')->delete(str_replace('/storage/', '', $user->foto_perfil));
             }
-            $path = $request->file('foto_perfil')->store('profile-photos', 'public');
+            $file = $request->file('foto_perfil');
+            $filename = 'user_' . $user->id . '_' . time() . '.' . $file->getClientOriginalExtension();
+            $path = $file->storeAs('profile-photos', $filename, 'public');
             $user->foto_perfil = '/storage/' . $path;
+
+            if ($user->empresa) {
+                $user->empresa->update(['logo_url' => $user->foto_perfil]);
+            }
         }
 
         if ($user->isDirty('email')) {
@@ -52,7 +97,25 @@ class ProfileController extends Controller
 
         $user->save();
 
-        return Redirect::route('profile.edit')->with('success', 'Perfil actualizado exitosamente.');
+        // Actualizar información y CV del estudiante
+        if ($user->estudiante) {
+            $estudiante = $user->estudiante;
+            if ($request->hasFile('cv_pdf')) {
+                if ($estudiante->cv_url && !str_starts_with($estudiante->cv_url, 'http')) {
+                    Storage::disk('public')->delete(str_replace('/storage/', '', $estudiante->cv_url));
+                }
+                $cvFile = $request->file('cv_pdf');
+                $cvName = 'cv_ru_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $estudiante->ru ?: $user->id) . '_' . time() . '.pdf';
+                $cvPath = $cvFile->storeAs('cvs', $cvName, 'public');
+                $estudianteData['cv_url'] = '/storage/' . $cvPath;
+            }
+
+            if (!empty($estudianteData)) {
+                $estudiante->update($estudianteData);
+            }
+        }
+
+        return back()->with('success', 'Perfil y credenciales actualizados exitosamente.');
     }
 
     /**

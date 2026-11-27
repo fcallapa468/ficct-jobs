@@ -18,10 +18,22 @@ class Postulacion extends Model
         'cv_adjunto_url',
         'estado',
         'fecha_postulacion',
+        'fecha_inicio_pasantia',
+        'fecha_fin_pasantia',
+        'duracion_meses',
+        'renovada',
+        'renovacion_conteo',
+        'alerta_evaluacion_enviada',
     ];
 
     protected $casts = [
         'fecha_postulacion' => 'date',
+        'fecha_inicio_pasantia' => 'date',
+        'fecha_fin_pasantia' => 'date',
+        'duracion_meses' => 'integer',
+        'renovada' => 'boolean',
+        'renovacion_conteo' => 'integer',
+        'alerta_evaluacion_enviada' => 'boolean',
     ];
 
     public function estudiante()

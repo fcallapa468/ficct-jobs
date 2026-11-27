@@ -23,13 +23,18 @@ class Oferta extends Model
         'vacantes',
         'fecha_publicacion',
         'fecha_cierre',
+        'duracion_meses',
+        'fecha_inicio_estimada',
+        'video_url',
         'estado',
     ];
 
     protected $casts = [
         'salario' => 'decimal:2',
+        'duracion_meses' => 'integer',
         'fecha_publicacion' => 'date',
         'fecha_cierre' => 'date',
+        'fecha_inicio_estimada' => 'date',
     ];
 
     public function empresa()

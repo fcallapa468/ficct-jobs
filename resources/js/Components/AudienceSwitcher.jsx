@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '../hooks/useTheme';
+import NotificationBell from './NotificationBell';
 
 export default function AudienceSwitcher({ className = '' }) {
     const {
@@ -97,6 +98,9 @@ export default function AudienceSwitcher({ className = '' }) {
                     )}
                 </button>
             </div>
+
+            {/* 4. Centro de Notificaciones Institucionales (Campanita interactiva) */}
+            <NotificationBell />
         </div>
     );
 }

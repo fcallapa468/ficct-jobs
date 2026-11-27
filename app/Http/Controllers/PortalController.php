@@ -30,6 +30,7 @@ class PortalController extends Controller
         // 2. Ofertas Destacadas Recientes
         $ofertasRecientes = Oferta::with(['empresa', 'area', 'habilidades'])
             ->where('estado', 'PUBLICADA')
+            ->whereHas('empresa', fn ($q) => $q->where('verificada', true))
             ->where('fecha_cierre', '>=', now())
             ->orderBy('created_at', 'desc')
             ->limit(6)
@@ -70,18 +71,43 @@ class PortalController extends Controller
     public function ofertas(Request $request)
     {
         $query = Oferta::with(['empresa', 'area', 'habilidades'])
+            ->withCount(['postulaciones as contratados_count' => function ($q) {
+                $q->where('estado', 'CONTRATADO');
+            }])
             ->where('estado', 'PUBLICADA')
-            ->where('fecha_cierre', '>=', now());
+            ->whereHas('empresa', fn ($q) => $q->where('verificada', true))
+            ->where('fecha_cierre', '>=', now()->startOfDay());
 
-        // Buscador (Requisito 9)
+        // Auto-Hide de la vista pública: Ocultar vacantes cuyo cupo ya fue cubierto en su totalidad
+        $query->whereRaw('(SELECT COUNT(*) FROM postulaciones WHERE postulaciones.oferta_id = ofertas.id AND postulaciones.estado = ?) < ofertas.vacantes', ['CONTRATADO']);
+
+        // Buscador por palabra clave
         if ($search = $request->input('q')) {
             $query->where(function ($q) use ($search) {
                 $q->where('titulo', 'ilike', "%{$search}%")
                   ->orWhere('descripcion', 'ilike', "%{$search}%")
                   ->orWhereHas('empresa', function ($emp) use ($search) {
-                      $emp->where('nombre_comercial', 'ilike', "%{$search}%");
+                      $emp->where('nombre_comercial', 'ilike', "%{$search}%")
+                          ->orWhere('sector_industrial', 'ilike', "%{$search}%");
                   });
             });
+        }
+
+        // Filtro por Sector (Público vs Privado)
+        if ($sector = $request->input('sector')) {
+            if ($sector === 'PUBLICO') {
+                $query->whereHas('empresa', function ($emp) {
+                    $emp->where('sector_industrial', 'ilike', '%públic%')
+                        ->orWhere('nombre_comercial', 'ilike', '%públic%')
+                        ->orWhere('nombre_comercial', 'ilike', '%gobierno%')
+                        ->orWhere('nombre_comercial', 'ilike', '%estado%');
+                });
+            } elseif ($sector === 'PRIVADO') {
+                $query->whereHas('empresa', function ($emp) {
+                    $emp->where('sector_industrial', 'not ilike', '%públic%')
+                        ->where('nombre_comercial', 'not ilike', '%gobierno%');
+                });
+            }
         }
 
         // Filtro por Área
@@ -104,13 +130,15 @@ class PortalController extends Controller
             $query->where('salario', '>=', $salarioMin);
         }
 
-        $ofertas = $query->orderBy('created_at', 'desc')->paginate(12)->withQueryString();
-        $areas = AreaLaboral::all();
+        $ofertas = $query->orderBy('created_at', 'desc')->paginate(10)->withQueryString();
+        $areas = AreaLaboral::withCount(['ofertas' => function ($q) {
+            $q->where('estado', 'PUBLICADA')->where('fecha_cierre', '>=', now()->startOfDay());
+        }])->get();
 
         return Inertia::render('Portal/Catalogo', [
             'ofertas' => $ofertas,
             'areas' => $areas,
-            'filtros' => $request->only(['q', 'area_id', 'modalidad', 'tipo_contrato', 'salario_min']),
+            'filtros' => $request->only(['q', 'sector', 'area_id', 'modalidad', 'tipo_contrato', 'salario_min']),
         ]);
     }
 
@@ -236,17 +264,6 @@ class PortalController extends Controller
      */
     public function empresas()
     {
-        // Si el usuario ya está autenticado como Empresa o Director, llevarlo directo a su Dashboard
-        if (auth()->check()) {
-            $user = auth()->user();
-            if ($user->rol_id === 4 || $user->rol_nombre === 'EMPRESA' || $user->rol?->nombre === 'EMPRESA') {
-                return redirect()->route('dashboard');
-            }
-            if ($user->rol_id === 1 || $user->rol_nombre === 'DIRECTOR' || $user->rol?->nombre === 'DIRECTOR') {
-                return redirect()->route('dashboard');
-            }
-        }
-
         $stats = [
             'total_empresas' => Empresa::where('verificada', true)->count(),
             'total_postulantes' => \App\Models\Estudiante::count(),
