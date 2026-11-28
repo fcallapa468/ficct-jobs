@@ -104,7 +104,7 @@ export default function Edit({ mustVerifyEmail, status, estudiante, empresa }) {
             title="Mi Perfil"
             subtitle="Configuración de cuenta, currículum y credenciales de acceso"
         >
-            <Head title="Mi Perfil - Bolsa de Trabajos" />
+            <Head title="Mi Perfil - FICCTJobs" />
 
             <div className="max-w-4xl mx-auto space-y-6">
                 <div>

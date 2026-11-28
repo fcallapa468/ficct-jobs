@@ -536,7 +536,7 @@ export default function Estudiante({
                     : 'Seguimiento en tiempo real de tus candidaturas laborales'
             }
         >
-            <Head title="Portal del Postulante - Bolsa de Trabajos" />
+            <Head title="Portal del Postulante - FICCTJobs" />
 
             {/* ========================================================================= */}
             {/* PESTAÑA 1: TABLERO (EMPLEOS SUGERIDOS SEGÚN PERFIL - TRABAJITO STYLE)   */}
@@ -718,23 +718,51 @@ export default function Estudiante({
                         <div className="space-y-1">
                             <h2 className="text-2xl font-black text-theme-text">Mi Perfil</h2>
                             <p className="text-xs text-theme-text/70">
-                                ¿Listo para encontrar un trabajo que te apasione?
+                                Tu perfil público universitario para empresas y reclutadores de la FICCT.
                             </p>
-                            <p className="text-xs font-mono text-blue-600 dark:text-blue-400">
-                                Permalink:{' '}
-                                <span className="underline cursor-pointer" onClick={() => setShowPreviewModal(true)}>
-                                    https://ficct.uagrm.bo/estudiante/{estudiante?.ru || user?.id}
-                                </span>
+                            <p className="text-xs font-mono text-blue-600 dark:text-blue-400 flex items-center gap-2">
+                                <span className="font-bold">Enlace Público:</span>
+                                <a
+                                    href={route('estudiantes.perfil', estudiante?.id || user?.id)}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="underline hover:text-blue-800 dark:hover:text-blue-300"
+                                >
+                                    {route('estudiantes.perfil', estudiante?.id || user?.id)}
+                                </a>
                             </p>
                         </div>
 
-                        <button
-                            type="button"
-                            onClick={() => setShowPreviewModal(true)}
-                            className="px-4 py-2 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-sm transition-all cursor-pointer shrink-0"
-                        >
-                            Ver Perfil
-                        </button>
+                        <div className="flex items-center gap-2 shrink-0">
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    const link = route('estudiantes.perfil', estudiante?.id || user?.id);
+                                    navigator.clipboard.writeText(link);
+                                    Swal.fire({
+                                        title: '¡Enlace copiado!',
+                                        text: 'El enlace público a tu perfil fue copiado al portapapeles.',
+                                        icon: 'success',
+                                        toast: true,
+                                        position: 'top-end',
+                                        showConfirmButton: false,
+                                        timer: 2500,
+                                    });
+                                }}
+                                className="px-3.5 py-2 rounded-xl border border-theme-border hover:bg-black/5 dark:hover:bg-white/5 font-bold text-xs text-theme-text transition-all cursor-pointer shadow-xs"
+                            >
+                                🔗 Copiar Enlace
+                            </button>
+                            <a
+                                href={route('estudiantes.perfil', estudiante?.id || user?.id)}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-1.5"
+                            >
+                                <span>Ver Perfil Público</span>
+                                <span className="text-xs">↗</span>
+                            </a>
+                        </div>
                     </div>
 
                     {/* CORREO ELECTRÓNICO ACTUAL */}
@@ -1405,11 +1433,12 @@ export default function Estudiante({
                                             onChange={(e) => setFormProfile({ ...formProfile, carrera: e.target.value })}
                                             className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
                                         >
-                                            <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
                                             <option value="Ingeniería Informática">Ingeniería Informática</option>
+                                            <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
                                             <option value="Ingeniería en Redes y Telecomunicaciones">
                                                 Ingeniería en Redes y Telecomunicaciones
                                             </option>
+                                            <option value="Ciencias de la Computación">Ciencias de la Computación</option>
                                         </select>
                                     </div>
 

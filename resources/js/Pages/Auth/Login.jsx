@@ -24,7 +24,7 @@ export default function Login({ canResetPassword = false, status = null }) {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-theme-bg py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300">
-            <Head title="Iniciar Sesión - Bolsa de Trabajos" />
+            <Head title="Iniciar Sesión - FICCTJobs" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />
@@ -33,16 +33,18 @@ export default function Login({ canResetPassword = false, status = null }) {
             <div className="max-w-md w-full space-y-6 bg-theme-card p-8 sm:p-10 rounded-3xl shadow-xl border border-theme-border">
                 {/* Header */}
                 <div className="text-center">
-                    <Link href={route('home')} className="inline-flex items-center gap-2 mb-4 group">
-                        <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
-                            <BriefcaseIcon className="w-6 h-6" />
-                        </div>
+                    <Link href={route('home')} className="inline-flex items-center gap-2 mb-3 group">
+                        <img
+                            src="/images/logo/ficct.png"
+                            alt="Escudo FICCT UAGRM"
+                            className="w-16 h-16 object-contain group-hover:scale-105 transition-transform drop-shadow-md mx-auto"
+                        />
                     </Link>
                     <h2 className="text-2xl font-black text-theme-text">
-                        Bienvenido a Bolsa de Trabajos
+                        Bienvenido a FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
                     </h2>
                     <p className="text-xs text-theme-text/60 mt-1">
-                        Ingresa con tu correo institucional o personal
+                        Portal Laboral y de Pasantías Oficial • FICCT UAGRM
                     </p>
                 </div>
 

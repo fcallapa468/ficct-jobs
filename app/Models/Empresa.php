@@ -59,6 +59,11 @@ class Empresa extends Model
         return $this->hasMany(Suscripcion::class, 'empresa_id');
     }
 
+    public function seguidores()
+    {
+        return $this->hasMany(EmpresaSeguidor::class, 'empresa_id');
+    }
+
     public function pagos()
     {
         return $this->hasMany(Pago::class, 'empresa_id');

@@ -53,7 +53,7 @@ export default function Empresas({ stats = {} }) {
 
     return (
         <div className="min-h-screen flex flex-col bg-theme-bg text-theme-text transition-colors duration-300 font-sans">
-            <Head title="Portal para Empresas y Reclutadores - Bolsa de Trabajos" />
+            <Head title="Portal para Empresas y Reclutadores - FICCTJobs" />
 
             {/* ========================================================= */}
             {/* TOP BAR / HEADER (ESTILO FORMAL Y SOBRIO) */}
@@ -64,15 +64,14 @@ export default function Empresas({ stats = {} }) {
                     {/* Logo & Volver al Portal */}
                     <div className="flex items-center gap-3">
                         <Link href={route('home')} className="flex items-center gap-2.5 group">
-                            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                                <BuildingOfficeIcon className="w-5 h-5" />
-                            </div>
+                            <img
+                                src="/images/logo/ficct.png"
+                                alt="Escudo FICCT UAGRM"
+                                className="w-10 h-10 object-contain drop-shadow-xs group-hover:scale-105 transition-transform"
+                            />
                             <div className="flex flex-col">
-                                <span className="text-base sm:text-lg font-bold tracking-tight leading-none text-theme-text">
-                                    Portal <span className="text-blue-600 dark:text-blue-400">Empresas</span>
-                                </span>
-                                <span className="text-[10px] text-theme-text/60">
-                                    Bolsa de Trabajos Universitaria
+                                <span className="text-base sm:text-lg font-black tracking-tight leading-none text-theme-text">
+                                    FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span> • Empresas
                                 </span>
                             </div>
                         </Link>
@@ -92,16 +91,7 @@ export default function Empresas({ stats = {} }) {
                             </Link>
                         ) : (
                             <>
-                                {/* Botón 1: Publicar trabajo */}
-                                <button
-                                    type="button"
-                                    onClick={() => setIsModalOpen(true)}
-                                    className="hidden sm:inline-flex items-center justify-center px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 hover:border-slate-400 text-theme-text font-semibold text-xs bg-theme-card hover:bg-black/5 dark:hover:bg-white/5 transition-all shadow-xs cursor-pointer whitespace-nowrap"
-                                >
-                                    Publicar trabajo
-                                </button>
-
-                                {/* Botón 2: Iniciar sesión */}
+                                {/* Botón: Iniciar sesión */}
                                 <Link
                                     href={route('login')}
                                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 text-blue-600 dark:text-blue-400 font-semibold text-xs transition-all shadow-xs whitespace-nowrap"
@@ -110,7 +100,7 @@ export default function Empresas({ stats = {} }) {
                                     <span>Iniciar sesión</span>
                                 </Link>
 
-                                {/* Botón 3: Regístrate */}
+                                {/* Botón: Regístrate */}
                                 <Link
                                     href={route('register') + '?tipo=empresa'}
                                     className="flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs transition-all shadow-xs whitespace-nowrap"
@@ -131,12 +121,6 @@ export default function Empresas({ stats = {} }) {
                 <section className="relative overflow-hidden bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white py-16 sm:py-20 border-b border-slate-800">
                     <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
                         <div className="text-center max-w-3xl mx-auto">
-                            {/* Badge Formal */}
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-blue-950/80 text-blue-300 border border-blue-800/60 mb-5">
-                                <BuildingOfficeIcon className="w-3.5 h-3.5 text-blue-400" />
-                                <span>Red de Vinculación y Empleabilidad Universitaria</span>
-                            </span>
-
                             <h1 className="text-2xl sm:text-4xl lg:text-5xl font-black tracking-tight leading-tight mb-5">
                                 Portal Institucional para{' '}
                                 <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-indigo-300 to-teal-300">
@@ -181,16 +165,6 @@ export default function Empresas({ stats = {} }) {
                                             <UserPlusIcon className="w-5 h-5 text-blue-100" />
                                             <span>Registrar Empresa (Acceso Inmediato)</span>
                                         </Link>
-
-                                        {/* Botón Acción Secundaria: Agendar Cita */}
-                                        <button
-                                            type="button"
-                                            onClick={() => setIsModalOpen(true)}
-                                            className="px-5 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-600 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2 cursor-pointer"
-                                        >
-                                            <CalendarDaysIcon className="w-4 h-4 text-slate-300" />
-                                            <span>Agendar Cita con Director</span>
-                                        </button>
 
                                         {/* Botón Acción C: Iniciar Sesión */}
                                         <Link
@@ -612,7 +586,7 @@ export default function Empresas({ stats = {} }) {
             <footer className="bg-gray-900 text-gray-400 py-8 text-center text-xs border-t border-gray-800">
                 <div className="max-w-7xl mx-auto px-4">
                     <p className="font-semibold text-gray-300">
-                        Bolsa de Trabajos Universitaria — Coordinación Institucional y Empleabilidad
+                        FICCTJobs • Coordinación Institucional y Empleabilidad • 4 Carreras FICCT UAGRM
                     </p>
                     <p className="mt-1 text-gray-500">
                         Dirección de Carrera & Prácticas Preprofesionales. Todos los derechos reservados.

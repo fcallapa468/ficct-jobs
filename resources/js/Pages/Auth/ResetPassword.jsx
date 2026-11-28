@@ -19,7 +19,7 @@ export default function ResetPassword({ token, email }) {
 
     return (
         <div className="min-h-screen bg-theme-bg flex flex-col justify-center items-center p-4">
-            <Head title="Restablecer Contraseña - Bolsa de Trabajos" />
+            <Head title="Restablecer Contraseña - FICCTJobs" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

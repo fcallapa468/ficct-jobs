@@ -12,7 +12,7 @@ export default function VerifyEmail({ status }) {
 
     return (
         <div className="min-h-screen bg-theme-bg flex flex-col justify-center items-center p-4">
-            <Head title="Verificar Correo - Bolsa de Trabajos" />
+            <Head title="Verificar Correo - FICCTJobs" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

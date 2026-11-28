@@ -26,6 +26,12 @@ Route::get('/buscar', [PortalController::class, 'ofertas'])->name('buscar');
 
 // Detalle de Oferta Laboral
 Route::get('/ofertas/{id}', [PortalController::class, 'ofertaDetalle'])->name('ofertas.show');
+Route::post('/ofertas/{id}/favorito', [PortalController::class, 'toggleFavorito'])->name('ofertas.favorito');
+
+// Perfiles Públicos (Estudiantes y Empresas)
+Route::get('/estudiantes/{id}', [PortalController::class, 'perfilEstudiante'])->name('estudiantes.perfil');
+Route::get('/empresas/perfil/{id}', [PortalController::class, 'perfilEmpresa'])->name('empresas.perfil');
+Route::post('/empresas/{id}/seguir', [PortalController::class, 'toggleSeguirEmpresa'])->name('empresas.seguir');
 
 // Portal de Empresas y Validación con Director (Requisito Especial)
 Route::get('/empresas', [PortalController::class, 'empresas'])->name('empresas.bienvenida');
@@ -70,6 +76,12 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/empresas/{id}/verificar', [DashboardController::class, 'toggleVerificarEmpresa'])->name('dashboard.empresas.verificar');
     Route::post('/dashboard/empresas/{id}/moderar', [DashboardController::class, 'moderarEmpresa'])->name('dashboard.empresas.moderar');
     Route::patch('/dashboard/citas/{id}/estado', [DashboardController::class, 'actualizarEstadoCita'])->name('dashboard.citas.estado');
+
+    // Gestión de Comunicados y Banners de Portada (Director y Secretaría)
+    Route::post('/dashboard/comunicados', [DashboardController::class, 'storeComunicado'])->name('dashboard.comunicados.store');
+    Route::delete('/dashboard/comunicados/{id}', [DashboardController::class, 'destroyComunicado'])->name('dashboard.comunicados.destroy');
+    Route::patch('/dashboard/comunicados/{id}/toggle-activo', [DashboardController::class, 'toggleActivoComunicado'])->name('dashboard.comunicados.toggle_activo');
+    Route::patch('/dashboard/comunicados/{id}/toggle-redirigir', [DashboardController::class, 'toggleRedirigirComunicado'])->name('dashboard.comunicados.toggle_redirigir');
 
     // Chat Directo Estudiante - Reclutador (con Google Meet)
     Route::get('/chat', [ChatController::class, 'index'])->name('chat.index');

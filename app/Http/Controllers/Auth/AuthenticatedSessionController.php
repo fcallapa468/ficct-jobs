@@ -70,8 +70,8 @@ class AuthenticatedSessionController extends Controller
             return redirect()->route('dashboard')->with('success', '¡Bienvenido al Panel de Secretaría!');
         }
 
-        // Estudiantes van a la vacante intencionada o directamente a la bolsa de empleos con filtros
-        return redirect()->intended(route('ofertas', absolute: false))->with('success', '¡Bienvenido de vuelta, ' . $user->name . '!');
+        // Todos los usuarios autenticados van a su respectivo Dashboard
+        return redirect()->route('dashboard')->with('success', '¡Bienvenido de vuelta, ' . $user->name . '!');
     }
 
     /**

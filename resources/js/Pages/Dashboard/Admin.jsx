@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Head, Link, router } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
     AcademicBuildingIcon,
@@ -27,6 +27,11 @@ import {
     BuildingLibraryIcon,
     QrCodeIcon,
     CreditCardIcon,
+    MegaphoneIcon,
+    TrashIcon,
+    PlusIcon,
+    LinkIcon,
+    EyeIcon,
 } from '../../Components/Icons';
 import { Chart, registerables } from 'chart.js';
 import Swal from 'sweetalert2';
@@ -81,6 +86,7 @@ export default function Admin({
     metricasFinancieras = {},
     pagosRecientes = [],
     estudiantesSeguimiento = [],
+    comunicados = [],
     isSecretaria = false,
     initialTab = 'resumen',
 }) {
@@ -96,6 +102,18 @@ export default function Admin({
 
     const [subTabMetricas, setSubTabMetricas] = useState('empleos'); // 'empleos' | 'estudiantes' | 'paginas'
     const [selectedEstudianteFicha, setSelectedEstudianteFicha] = useState(null);
+
+    const { url: pageUrl } = usePage();
+
+    useEffect(() => {
+        if (!pageUrl) return;
+        const query = new URLSearchParams(pageUrl.includes('?') ? pageUrl.split('?')[1] : '').get('tab');
+        if (query) {
+            setActiveTab(query);
+        } else if (pageUrl === '/dashboard' || pageUrl.startsWith('/dashboard?')) {
+            setActiveTab('resumen');
+        }
+    }, [pageUrl]);
 
     useEffect(() => {
         if (initialTab) {
@@ -154,6 +172,154 @@ export default function Admin({
     const [searchEstudiante, setSearchEstudiante] = useState('');
     const [filtroEstadoEstudiante, setFiltroEstadoEstudiante] = useState('TODOS');
     const [expandedEstudianteId, setExpandedEstudianteId] = useState(null);
+
+    // Módulo de Comunicados & Banners de Portada State
+    const [comunicadosList, setComunicadosList] = useState(comunicados || []);
+    useEffect(() => {
+        setComunicadosList(comunicados || []);
+    }, [comunicados]);
+
+    const [formComunicado, setFormComunicado] = useState({
+        titulo: '',
+        categoria: 'CONVOCATORIA OFICIAL',
+        carrera: 'Todas las Carreras FICCT',
+        imagen_tipo: 'url',
+        imagen_url: '',
+        imagen_file: null,
+        redirigir: true,
+        enlace_url: '/ofertas',
+    });
+    const [previewImage, setPreviewImage] = useState('');
+    const [submittingComunicado, setSubmittingComunicado] = useState(false);
+    const [filtroComunicado, setFiltroComunicado] = useState('TODOS');
+    const [searchComunicado, setSearchComunicado] = useState('');
+
+    const handleFileChange = (e) => {
+        const file = e.target.files?.[0];
+        if (file) {
+            setFormComunicado((prev) => ({ ...prev, imagen_file: file }));
+            setPreviewImage(URL.createObjectURL(file));
+        }
+    };
+
+    const handleSubirComunicado = (e) => {
+        e.preventDefault();
+        if (!formComunicado.titulo.trim()) {
+            Swal.fire({ icon: 'warning', title: 'Campo Requerido', text: 'Por favor ingresa un título para el comunicado.' });
+            return;
+        }
+
+        if (formComunicado.imagen_tipo === 'url' && !formComunicado.imagen_url.trim()) {
+            Swal.fire({ icon: 'warning', title: 'Imagen Requerida', text: 'Por favor ingresa la URL de la imagen del banner.' });
+            return;
+        }
+
+        if (formComunicado.imagen_tipo === 'archivo' && !formComunicado.imagen_file) {
+            Swal.fire({ icon: 'warning', title: 'Imagen Requerida', text: 'Por favor selecciona un archivo de imagen.' });
+            return;
+        }
+
+        setSubmittingComunicado(true);
+        const data = new FormData();
+        data.append('titulo', formComunicado.titulo);
+        data.append('categoria', formComunicado.categoria);
+        data.append('carrera', formComunicado.carrera);
+        data.append('redirigir', formComunicado.redirigir ? '1' : '0');
+        data.append('enlace_url', formComunicado.redirigir ? (formComunicado.enlace_url || '/ofertas') : '');
+
+        if (formComunicado.imagen_tipo === 'archivo' && formComunicado.imagen_file) {
+            data.append('imagen', formComunicado.imagen_file);
+        } else {
+            data.append('imagen_url', formComunicado.imagen_url);
+        }
+
+        router.post(route('dashboard.comunicados.store'), data, {
+            forceFormData: true,
+            onSuccess: () => {
+                setSubmittingComunicado(false);
+                setFormComunicado({
+                    titulo: '',
+                    categoria: 'CONVOCATORIA OFICIAL',
+                    carrera: 'Todas las Carreras FICCT',
+                    imagen_tipo: 'url',
+                    imagen_url: '',
+                    imagen_file: null,
+                    redirigir: true,
+                    enlace_url: '/ofertas',
+                });
+                setPreviewImage('');
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Banner Publicado!',
+                    text: 'El comunicado se proyectará en el carrusel de la portada sin texto invasivo encima.',
+                    timer: 3000,
+                    showConfirmButton: false,
+                });
+            },
+            onError: (err) => {
+                setSubmittingComunicado(false);
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error al Publicar',
+                    text: Object.values(err)[0] || 'Ocurrió un error al guardar el comunicado.',
+                });
+            },
+        });
+    };
+
+    const handleToggleActivoComunicado = (c) => {
+        router.patch(route('dashboard.comunicados.toggle_activo', c.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'info',
+                    title: c.activo ? 'Comunicado Ocultado de Portada' : 'Comunicado Activado en Portada',
+                    timer: 2000,
+                    showConfirmButton: false,
+                });
+            },
+        });
+    };
+
+    const handleToggleRedirigirComunicado = (c) => {
+        router.patch(route('dashboard.comunicados.toggle_redirigir', c.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                Swal.fire({
+                    toast: true,
+                    position: 'top-end',
+                    icon: 'info',
+                    title: c.redirigir ? 'Redirección Desactivada (Solo Imagen)' : 'Redirección Activada',
+                    timer: 2000,
+                    showConfirmButton: false,
+                });
+            },
+        });
+    };
+
+    const handleEliminarComunicado = (c) => {
+        Swal.fire({
+            title: '¿Eliminar Comunicado?',
+            text: `Se eliminará "${c.titulo}" de la portada de FICCTJobs. Esta acción no se puede deshacer.`,
+            icon: 'warning',
+            showCancelButton: true,
+            confirmButtonColor: '#ef4444',
+            cancelButtonColor: '#64748b',
+            confirmButtonText: 'Sí, Eliminar Banner',
+            cancelButtonText: 'Cancelar',
+        }).then((result) => {
+            if (result.isConfirmed) {
+                router.delete(route('dashboard.comunicados.destroy', c.id), {
+                    preserveScroll: true,
+                    onSuccess: () => {
+                        Swal.fire('Eliminado', 'El comunicado ha sido removido.', 'success');
+                    },
+                });
+            }
+        });
+    };
 
     const filteredEstudiantesSeguimiento = useMemo(() => {
         let list = estudiantesSeguimiento || [];
@@ -505,7 +671,7 @@ export default function Admin({
 
     return (
         <DashboardLayout title={panelTitle} subtitle={panelSubtitle}>
-            <Head title={`${panelTitle} - Bolsa de Trabajos`} />
+            <Head title={`${panelTitle} - FICCTJobs`} />
 
             <div className="space-y-6 max-w-7xl mx-auto">
                 {/* ==================================================== */}
@@ -2109,6 +2275,433 @@ export default function Admin({
                                         )}
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* SECCIÓN: COMUNICADOS Y BANNERS DE PORTADA (TAB: comunicados) */}
+                {/* ==================================================== */}
+                {(activeTab === 'comunicados' || activeTab === 'todos') && (
+                    <div className="space-y-6">
+                        {/* CABECERA DE LA SECCIÓN */}
+                        <div className="p-6 rounded-3xl bg-gradient-to-r from-blue-900/40 via-indigo-900/30 to-purple-900/20 border border-blue-500/20 backdrop-blur-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+                            <div className="flex items-center gap-3.5">
+                                <div className="w-12 h-12 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/30 shrink-0">
+                                    <MegaphoneIcon className="w-6 h-6" />
+                                </div>
+                                <div>
+                                    <h3 className="text-xl font-black text-theme-text flex items-center gap-2">
+                                        <span>Comunicados Oficiales & Banners de Portada</span>
+                                        <span className="px-2.5 py-0.5 rounded-full text-[11px] font-black bg-blue-500/20 text-blue-400 border border-blue-500/30">
+                                            {comunicadosList.filter((c) => c.activo).length} Activos en Portada
+                                        </span>
+                                    </h3>
+                                    <p className="text-xs text-theme-text/70 mt-1 max-w-2xl leading-relaxed">
+                                        Administra las imágenes y avisos institucionales que se proyectan en el carrusel principal de la portada. Las imágenes se muestran sin texto invasivo encima, y puedes decidir si al hacer clic sobre ellas deben o no redirigir a un sitio externo.
+                                    </p>
+                                </div>
+                            </div>
+
+                            <a
+                                href={route('home')}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-4 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-theme-text font-bold text-xs transition-all border border-white/15 flex items-center gap-2 self-start md:self-auto shrink-0"
+                            >
+                                <EyeIcon className="w-4 h-4" />
+                                <span>Ver en Portada Pública</span>
+                            </a>
+                        </div>
+
+                        {/* GRID PRINCIPAL: FORMULARIO DE SUBIDA (IZQUIERDA) + LISTADO Y GESTIÓN (DERECHA) */}
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+                            {/* COLUMNA IZQUIERDA: FORMULARIO DE PUBLICACIÓN */}
+                            <div className="lg:col-span-5 bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5">
+                                <div className="border-b border-theme-border/70 pb-3 flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <PlusIcon className="w-5 h-5 text-blue-500" />
+                                        <h4 className="font-black text-sm text-theme-text">Subir Nuevo Comunicado Oficial</h4>
+                                    </div>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-blue-500 bg-blue-500/10 px-2 py-0.5 rounded-full">
+                                        Para las 4 Carreras
+                                    </span>
+                                </div>
+
+                                <form onSubmit={handleSubirComunicado} className="space-y-4">
+                                    {/* Título Identificador */}
+                                    <div>
+                                        <label className="block text-xs font-bold text-theme-text/80 mb-1">
+                                            Título o Nombre del Comunicado <span className="text-red-500">*</span>
+                                        </label>
+                                        <input
+                                            type="text"
+                                            required
+                                            value={formComunicado.titulo}
+                                            onChange={(e) => setFormComunicado({ ...formComunicado, titulo: e.target.value })}
+                                            placeholder="Ej: Convocatoria Pasantías 2026 - Feria de Empleo"
+                                            className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                                        />
+                                        <span className="text-[10px] text-theme-text/50 mt-1 block">
+                                            Este título sirve para la administración interna y como etiqueta accesible.
+                                        </span>
+                                    </div>
+
+                                    {/* Categoría y Carrera */}
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                        <div>
+                                            <label className="block text-xs font-bold text-theme-text/80 mb-1">Categoría</label>
+                                            <select
+                                                value={formComunicado.categoria}
+                                                onChange={(e) => setFormComunicado({ ...formComunicado, categoria: e.target.value })}
+                                                className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500"
+                                            >
+                                                <option value="CONVOCATORIA OFICIAL">Convocatoria Oficial</option>
+                                                <option value="EVENTO ACADÉMICO">Evento Académico</option>
+                                                <option value="FERIA LABORAL">Feria Laboral</option>
+                                                <option value="DIRECCIÓN DE CARRERA">Dirección de Carrera</option>
+                                                <option value="PASANTÍAS FICCT">Pasantías FICCT</option>
+                                                <option value="TALLER / CAPACITACIÓN">Taller / Capacitación</option>
+                                            </select>
+                                        </div>
+
+                                        <div>
+                                            <label className="block text-xs font-bold text-theme-text/80 mb-1">Carrera Destino</label>
+                                            <select
+                                                value={formComunicado.carrera}
+                                                onChange={(e) => setFormComunicado({ ...formComunicado, carrera: e.target.value })}
+                                                className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500"
+                                            >
+                                                <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
+                                                <option value="Ingeniería Informática">Ingeniería Informática</option>
+                                                <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
+                                                <option value="Ingeniería en Redes y Telecomunicaciones">Ing. en Redes y Telecom.</option>
+                                                <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                            </select>
+                                        </div>
+                                    </div>
+
+                                    {/* Selector: Subir Archivo vs URL */}
+                                    <div className="space-y-2">
+                                        <label className="block text-xs font-bold text-theme-text/80">
+                                            Imagen del Banner <span className="text-red-500">*</span>
+                                        </label>
+                                        <div className="flex items-center gap-2 p-1 rounded-xl bg-theme-bg border border-theme-border text-xs">
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormComunicado({ ...formComunicado, imagen_tipo: 'url' })}
+                                                className={`flex-1 py-1.5 rounded-lg font-bold text-center transition-colors cursor-pointer ${
+                                                    formComunicado.imagen_tipo === 'url'
+                                                        ? 'bg-blue-600 text-white shadow-xs'
+                                                        : 'text-theme-text/70 hover:text-theme-text'
+                                                }`}
+                                            >
+                                                Enlace Web (URL)
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => setFormComunicado({ ...formComunicado, imagen_tipo: 'archivo' })}
+                                                className={`flex-1 py-1.5 rounded-lg font-bold text-center transition-colors cursor-pointer ${
+                                                    formComunicado.imagen_tipo === 'archivo'
+                                                        ? 'bg-blue-600 text-white shadow-xs'
+                                                        : 'text-theme-text/70 hover:text-theme-text'
+                                                }`}
+                                            >
+                                                Subir Archivo de Imagen
+                                            </button>
+                                        </div>
+
+                                        {formComunicado.imagen_tipo === 'url' ? (
+                                            <div>
+                                                <input
+                                                    type="url"
+                                                    value={formComunicado.imagen_url}
+                                                    onChange={(e) => {
+                                                        const val = e.target.value;
+                                                        setFormComunicado({ ...formComunicado, imagen_url: val });
+                                                        setPreviewImage(val);
+                                                    }}
+                                                    placeholder="https://images.unsplash.com/... o enlace de imagen"
+                                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-hidden focus:ring-2 focus:ring-blue-500"
+                                                />
+                                            </div>
+                                        ) : (
+                                            <div>
+                                                <input
+                                                    type="file"
+                                                    accept="image/*"
+                                                    onChange={handleFileChange}
+                                                    className="w-full text-xs text-theme-text file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-blue-600 file:text-white hover:file:bg-blue-700 cursor-pointer"
+                                                />
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* CONFIGURACIÓN DE REDIRECCIÓN (REQUISITO EXPLÍCITO DEL USUARIO) */}
+                                    <div className="p-4 rounded-2xl bg-theme-bg/60 border border-theme-border space-y-3">
+                                        <div className="flex items-center justify-between">
+                                            <div>
+                                                <span className="text-xs font-bold text-theme-text block">
+                                                    ¿Redirigir al hacer clic en la imagen?
+                                                </span>
+                                                <span className="text-[10px] text-theme-text/60">
+                                                    Opcional: Si está activo, clicando el banner llevará al enlace.
+                                                </span>
+                                            </div>
+                                            <label className="relative inline-flex items-center cursor-pointer">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={formComunicado.redirigir}
+                                                    onChange={(e) => setFormComunicado({ ...formComunicado, redirigir: e.target.checked })}
+                                                    className="sr-only peer"
+                                                />
+                                                <div className="w-11 h-6 bg-slate-300 dark:bg-slate-700 peer-focus:outline-hidden rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-blue-600"></div>
+                                            </label>
+                                        </div>
+
+                                        {formComunicado.redirigir ? (
+                                            <div>
+                                                <label className="block text-[11px] font-bold text-theme-text/80 mb-1">
+                                                    URL o Ruta de Redirección
+                                                </label>
+                                                <div className="relative">
+                                                    <LinkIcon className="w-4 h-4 absolute left-3 top-3 text-theme-text/40" />
+                                                    <input
+                                                        type="text"
+                                                        value={formComunicado.enlace_url}
+                                                        onChange={(e) => setFormComunicado({ ...formComunicado, enlace_url: e.target.value })}
+                                                        placeholder="/ofertas, /empresas o https://..."
+                                                        className="w-full pl-9 pr-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500"
+                                                    />
+                                                </div>
+                                                <span className="text-[10px] text-blue-500/80 mt-1 block">
+                                                    ✓ Al hacer clic sobre el banner, el usuario será enviado a esta dirección.
+                                                </span>
+                                            </div>
+                                        ) : (
+                                            <div className="p-2.5 rounded-xl bg-slate-100 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/50 text-[11px] text-theme-text/60">
+                                                🔒 <strong>Modo Solo Imagen:</strong> Al hacer clic en el banner en portada, no redirigirá a ningún sitio. Se exhibirá como arte publicitario limpio.
+                                            </div>
+                                        )}
+                                    </div>
+
+                                    {/* PREVIEW EN TIEMPO REAL DEL BANNER */}
+                                    {previewImage && (
+                                        <div className="space-y-1.5">
+                                            <span className="text-[11px] font-bold text-theme-text/70 block">
+                                                Previsualización del Banner en Portada:
+                                            </span>
+                                            <div className="relative w-full h-36 rounded-2xl overflow-hidden border border-white/20 bg-slate-950 shadow-md">
+                                                <img
+                                                    src={previewImage}
+                                                    alt="Vista previa del banner"
+                                                    className="w-full h-full object-cover"
+                                                    onError={(e) => {
+                                                        e.target.src = 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1400&q=80';
+                                                    }}
+                                                />
+                                                {formComunicado.redirigir && (
+                                                    <span className="absolute bottom-2 right-2 px-2 py-0.5 rounded-md bg-blue-600/90 text-[10px] text-white font-bold backdrop-blur-xs flex items-center gap-1 shadow-sm">
+                                                        <LinkIcon className="w-3 h-3" />
+                                                        <span>Redirige a {formComunicado.enlace_url || '/ofertas'}</span>
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    )}
+
+                                    {/* Botón de Enviar */}
+                                    <button
+                                        type="submit"
+                                        disabled={submittingComunicado}
+                                        className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-500 active:scale-[0.99] font-black text-xs text-white transition-all shadow-md hover:shadow-lg disabled:opacity-50 cursor-pointer flex items-center justify-center gap-2"
+                                    >
+                                        <PlusIcon className="w-4 h-4" />
+                                        <span>{submittingComunicado ? 'Publicando Banner...' : 'Publicar Banner en Portada'}</span>
+                                    </button>
+                                </form>
+                            </div>
+
+                            {/* COLUMNA DERECHA: BANNERS EXISTENTES Y CONTROLES */}
+                            <div className="lg:col-span-7 bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5">
+                                <div className="border-b border-theme-border/70 pb-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                    <div>
+                                        <h4 className="font-black text-sm text-theme-text flex items-center gap-2">
+                                            <span>Banners y Comunicados Registrados</span>
+                                            <span className="text-xs text-theme-text/50 font-normal">
+                                                ({comunicadosList.length} total)
+                                            </span>
+                                        </h4>
+                                        <span className="text-[10px] text-theme-text/60">
+                                            Controla el orden, redirección y visibilidad directa de cada arte
+                                        </span>
+                                    </div>
+
+                                    {/* Filtro rápido */}
+                                    <div className="flex items-center gap-1 bg-theme-bg p-1 rounded-xl border border-theme-border text-xs">
+                                        {['TODOS', 'ACTIVOS', 'OCULTOS'].map((f) => (
+                                            <button
+                                                key={f}
+                                                type="button"
+                                                onClick={() => setFiltroComunicado(f)}
+                                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors cursor-pointer ${
+                                                    filtroComunicado === f
+                                                        ? 'bg-blue-600 text-white shadow-xs'
+                                                        : 'text-theme-text/60 hover:text-theme-text'
+                                                }`}
+                                            >
+                                                {f}
+                                            </button>
+                                        ))}
+                                    </div>
+                                </div>
+
+                                {/* Buscador de comunicados */}
+                                <div className="relative">
+                                    <MagnifyingGlassIcon className="w-4 h-4 absolute left-3 top-3 text-theme-text/40" />
+                                    <input
+                                        type="text"
+                                        value={searchComunicado}
+                                        onChange={(e) => setSearchComunicado(e.target.value)}
+                                        placeholder="Buscar por título, categoría o carrera..."
+                                        className="w-full pl-9 pr-3.5 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                {/* Listado de Banners */}
+                                <div className="space-y-4 max-h-[750px] overflow-y-auto pr-1 scrollbar-thin">
+                                    {comunicadosList
+                                        .filter((c) => {
+                                            if (filtroComunicado === 'ACTIVOS' && !c.activo) return false;
+                                            if (filtroComunicado === 'OCULTOS' && c.activo) return false;
+                                            if (!searchComunicado.trim()) return true;
+                                            const q = searchComunicado.toLowerCase().trim();
+                                            return (
+                                                c.titulo?.toLowerCase().includes(q) ||
+                                                c.categoria?.toLowerCase().includes(q) ||
+                                                c.carrera?.toLowerCase().includes(q)
+                                            );
+                                        })
+                                        .map((c) => {
+                                            const hasRedir = Boolean(c.redirigir && c.enlace_url);
+                                            return (
+                                                <div
+                                                    key={c.id}
+                                                    className={`p-4 rounded-2xl border transition-all ${
+                                                        c.activo
+                                                            ? 'bg-theme-bg/60 border-theme-border hover:border-blue-500/40 shadow-xs'
+                                                            : 'bg-theme-bg/30 border-theme-border/40 opacity-70'
+                                                    }`}
+                                                >
+                                                    <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+                                                        {/* Thumbnail con relación de aspecto banner */}
+                                                        <div className="w-full sm:w-44 h-24 rounded-xl overflow-hidden bg-slate-900 border border-theme-border/60 shrink-0 relative group">
+                                                            <img
+                                                                src={c.imagen_url}
+                                                                alt={c.titulo}
+                                                                className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                            />
+                                                            <span
+                                                                className={`absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded text-[9px] font-black uppercase shadow-xs ${
+                                                                    c.activo
+                                                                        ? 'bg-emerald-500 text-white'
+                                                                        : 'bg-slate-700 text-slate-300'
+                                                                }`}
+                                                            >
+                                                                {c.activo ? 'En Portada' : 'Oculto'}
+                                                            </span>
+                                                        </div>
+
+                                                        {/* Detalles y Metadatos */}
+                                                        <div className="flex-1 min-w-0 space-y-1.5">
+                                                            <div className="flex flex-wrap items-center gap-1.5">
+                                                                <span className="px-2 py-0.5 rounded-full text-[9px] font-black bg-blue-500/15 text-blue-600 dark:text-blue-400 border border-blue-500/20">
+                                                                    {c.categoria || 'COMUNICADO'}
+                                                                </span>
+                                                                <span className="text-[10px] text-theme-text/60">
+                                                                    • {c.carrera || 'Todas las Carreras'}
+                                                                </span>
+                                                            </div>
+
+                                                            <h5 className="font-extrabold text-sm text-theme-text truncate" title={c.titulo}>
+                                                                {c.titulo}
+                                                            </h5>
+
+                                                            {/* Estado de redirección */}
+                                                            <div className="flex items-center gap-2 text-[11px]">
+                                                                {hasRedir ? (
+                                                                    <span className="text-blue-600 dark:text-blue-400 flex items-center gap-1 font-semibold truncate">
+                                                                        <LinkIcon className="w-3.5 h-3.5 shrink-0" />
+                                                                        <span className="truncate">Redirige a: {c.enlace_url}</span>
+                                                                    </span>
+                                                                ) : (
+                                                                    <span className="text-theme-text/50 flex items-center gap-1">
+                                                                        <span>🔒 Sin Redirección (Solo Imagen Limpia)</span>
+                                                                    </span>
+                                                                )}
+                                                            </div>
+
+                                                            <span className="text-[10px] text-theme-text/40 block">
+                                                                Publicado el {formatFecha(c.created_at)}
+                                                            </span>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Barra de Acciones y Switches */}
+                                                    <div className="mt-3.5 pt-3 border-t border-theme-border/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                                                        <div className="flex flex-wrap items-center gap-2">
+                                                            {/* Botón Toggle Redirección */}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleRedirigirComunicado(c)}
+                                                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors border flex items-center gap-1 cursor-pointer ${
+                                                                    c.redirigir
+                                                                        ? 'bg-blue-500/15 text-blue-600 dark:text-blue-400 border-blue-500/30 hover:bg-blue-500/25'
+                                                                        : 'bg-theme-bg text-theme-text/60 border-theme-border hover:text-theme-text'
+                                                                }`}
+                                                                title="Cambiar comportamiento de clic"
+                                                            >
+                                                                <LinkIcon className="w-3 h-3" />
+                                                                <span>{c.redirigir ? 'Redirección: ACTIVA' : 'Redirección: DESACTIVADA'}</span>
+                                                            </button>
+
+                                                            {/* Botón Toggle Visibilidad */}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleActivoComunicado(c)}
+                                                                className={`px-2.5 py-1 rounded-lg font-bold text-[11px] transition-colors border flex items-center gap-1 cursor-pointer ${
+                                                                    c.activo
+                                                                        ? 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border-emerald-500/30 hover:bg-emerald-500/25'
+                                                                        : 'bg-amber-500/15 text-amber-600 dark:text-amber-400 border-amber-500/30 hover:bg-amber-500/25'
+                                                                }`}
+                                                                title="Mostrar u ocultar en portada"
+                                                            >
+                                                                <EyeIcon className="w-3 h-3" />
+                                                                <span>{c.activo ? 'Visible en Portada' : 'Oculto'}</span>
+                                                            </button>
+                                                        </div>
+
+                                                        {/* Botón Eliminar */}
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleEliminarComunicado(c)}
+                                                            className="p-1.5 rounded-lg text-red-500 hover:bg-red-500/10 transition-colors cursor-pointer"
+                                                            title="Eliminar este comunicado"
+                                                        >
+                                                            <TrashIcon className="w-4 h-4" />
+                                                        </button>
+                                                    </div>
+                                                </div>
+                                            );
+                                        })}
+
+                                    {comunicadosList.length === 0 && (
+                                        <div className="py-12 text-center text-theme-text/50 italic bg-theme-bg/40 rounded-2xl border border-dashed border-theme-border">
+                                            No hay comunicados registrados aún. Usa el formulario de la izquierda para publicar el primer banner.
+                                        </div>
+                                    )}
+                                </div>
                             </div>
                         </div>
                     </div>

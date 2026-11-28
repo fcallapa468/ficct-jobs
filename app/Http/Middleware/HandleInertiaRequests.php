@@ -46,7 +46,7 @@ class HandleInertiaRequests extends Middleware
                     'estado' => $user->estado,
                 ] : null,
                 'menu' => fn () => ($user && $user->rol)
-                    ? $user->rol->permisos()->select('permisos.id', 'nombre', 'slug', 'ruta', 'icono', 'orden', 'modulo')->get()
+                    ? $user->rol->permisos()->where('slug', '!=', 'comun.portal')->where('ruta', '!=', '/')->select('permisos.id', 'nombre', 'slug', 'ruta', 'icono', 'orden', 'modulo')->get()
                     : [],
             ],
             'flash' => [

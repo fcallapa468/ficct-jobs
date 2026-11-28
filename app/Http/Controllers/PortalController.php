@@ -7,11 +7,16 @@ use Inertia\Inertia;
 use App\Models\Oferta;
 use App\Models\AreaLaboral;
 use App\Models\Empresa;
+use App\Models\Estudiante;
+use App\Models\Favorito;
+use App\Models\EmpresaSeguidor;
 use App\Models\ReelOferta;
 use App\Models\Postulacion;
 use App\Models\Seguimiento;
 use App\Models\BitacoraAcceso;
+use App\Models\Comunicado;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Auth;
 
 class PortalController extends Controller
 {
@@ -20,6 +25,11 @@ class PortalController extends Controller
      */
     public function home(Request $request)
     {
+        // Si el usuario ya está autenticado, redirigir directamente a su Dashboard
+        if (Auth::check()) {
+            return redirect()->route('dashboard');
+        }
+
         // 1. Reels de Vacantes (Stories verticales 9:16)
         $reels = ReelOferta::with(['empresa', 'oferta'])
             ->where('activo', true)
@@ -56,7 +66,14 @@ class PortalController extends Controller
             'contratados' => Postulacion::where('estado', 'CONTRATADO')->count(),
         ];
 
+        // 6. Comunicados de la Carrera / Facultad para el Carrusel de Portada
+        $comunicados = Comunicado::where('activo', true)
+            ->orderBy('orden', 'asc')
+            ->orderBy('id', 'desc')
+            ->get();
+
         return Inertia::render('Portal/Home', [
+            'comunicados' => $comunicados,
             'reels' => $reels,
             'ofertas' => $ofertasRecientes,
             'areas' => $areas,
@@ -115,6 +132,17 @@ class PortalController extends Controller
             $query->where('area_id', $areaId);
         }
 
+        // Filtro por Carrera FICCT
+        if ($carrera = $request->input('carrera')) {
+            if ($carrera !== 'TODAS') {
+                $query->where(function ($q) use ($carrera) {
+                    $q->where('carrera_destinada', $carrera)
+                      ->orWhere('carrera_destinada', 'Todas las Carreras FICCT')
+                      ->orWhereNull('carrera_destinada');
+                });
+            }
+        }
+
         // Filtro por Modalidad (PRESENCIAL, REMOTO, HIBRIDO)
         if ($modalidad = $request->input('modalidad')) {
             $query->where('modalidad', $modalidad);
@@ -138,7 +166,7 @@ class PortalController extends Controller
         return Inertia::render('Portal/Catalogo', [
             'ofertas' => $ofertas,
             'areas' => $areas,
-            'filtros' => $request->only(['q', 'sector', 'area_id', 'modalidad', 'tipo_contrato', 'salario_min']),
+            'filtros' => $request->only(['q', 'sector', 'area_id', 'modalidad', 'tipo_contrato', 'salario_min', 'carrera']),
         ]);
     }
 
@@ -147,14 +175,42 @@ class PortalController extends Controller
      */
     public function ofertaDetalle($id)
     {
-        $oferta = Oferta::with(['empresa', 'area', 'habilidades', 'ofertaHabilidades'])->findOrFail($id);
+        $oferta = Oferta::with([
+            'empresa.user',
+            'area',
+            'habilidades',
+            'ofertaHabilidades.habilidad'
+        ])->findOrFail($id);
+
+        if (auth()->check()) {
+            BitacoraAcceso::registrar(
+                auth()->id(),
+                'VER_OFERTA',
+                "Visualizó detalle de la vacante #{$oferta->id} ({$oferta->titulo})"
+            );
+        }
 
         $yaPostulado = false;
         $postulacionActual = null;
         $postulantesVacante = [];
+        $esFavorito = false;
+        $siguiendoEmpresa = false;
+
+        $totalVacantesEmpresa = Oferta::where('empresa_id', $oferta->empresa_id)
+            ->where('estado', 'PUBLICADA')
+            ->count();
 
         if (auth()->check()) {
             $user = auth()->user();
+
+            $esFavorito = \App\Models\Favorito::where('user_id', $user->id)
+                ->where('oferta_id', $oferta->id)
+                ->exists();
+
+            $siguiendoEmpresa = \App\Models\EmpresaSeguidor::where('user_id', $user->id)
+                ->where('empresa_id', $oferta->empresa_id)
+                ->exists();
+
             if ($user->isEstudiante()) {
                 $estudiante = $user->estudiante;
                 if ($estudiante) {
@@ -176,11 +232,119 @@ class PortalController extends Controller
             }
         }
 
+        // Vacantes similares de la misma área
+        $vacantesSimilares = Oferta::with(['empresa', 'area'])
+            ->where('estado', 'PUBLICADA')
+            ->where('id', '!=', $oferta->id)
+            ->where('area_id', $oferta->area_id)
+            ->limit(3)
+            ->get();
+
         return Inertia::render('Portal/DetalleOferta', [
             'oferta' => $oferta,
             'yaPostulado' => $yaPostulado,
             'postulacionActual' => $postulacionActual,
             'postulantesVacante' => $postulantesVacante,
+            'esFavorito' => $esFavorito,
+            'siguiendoEmpresa' => $siguiendoEmpresa,
+            'totalVacantesEmpresa' => $totalVacantesEmpresa,
+            'vacantesSimilares' => $vacantesSimilares,
+        ]);
+    }
+
+    /**
+     * Alternar favorito de una vacante.
+     */
+    public function toggleFavorito(Request $request, $id)
+    {
+        if (!auth()->check()) {
+            return redirect()->route('login')->with('info', 'Inicia sesión para guardar esta vacante en tus favoritos.');
+        }
+
+        $user = auth()->user();
+        $fav = \App\Models\Favorito::where('user_id', $user->id)->where('oferta_id', $id)->first();
+        if ($fav) {
+            $fav->delete();
+            $mensaje = 'Vacante removida de tus favoritos.';
+        } else {
+            \App\Models\Favorito::create([
+                'user_id' => $user->id,
+                'oferta_id' => $id,
+            ]);
+            $mensaje = '¡Vacante guardada en tus favoritos!';
+        }
+
+        return back()->with('success', $mensaje);
+    }
+
+    /**
+     * Alternar seguimiento a una empresa.
+     */
+    public function toggleSeguirEmpresa(Request $request, $id)
+    {
+        if (!auth()->check()) {
+            return redirect()->route('login')->with('info', 'Inicia sesión para seguir a esta empresa.');
+        }
+
+        $user = auth()->user();
+        $seg = \App\Models\EmpresaSeguidor::where('user_id', $user->id)->where('empresa_id', $id)->first();
+        if ($seg) {
+            $seg->delete();
+            $mensaje = 'Has dejado de seguir a la empresa.';
+        } else {
+            \App\Models\EmpresaSeguidor::create([
+                'user_id' => $user->id,
+                'empresa_id' => $id,
+            ]);
+            $mensaje = '¡Ahora sigues a esta empresa y recibirás sus novedades!';
+        }
+
+        return back()->with('success', $mensaje);
+    }
+
+    /**
+     * Perfil Público del Estudiante (Accesible por enlace público).
+     */
+    public function perfilEstudiante($id)
+    {
+        $estudiante = Estudiante::with(['user', 'habilidades'])
+            ->where('id', $id)
+            ->orWhere('user_id', $id)
+            ->firstOrFail();
+
+        if (auth()->check()) {
+            BitacoraAcceso::registrar(
+                auth()->id(),
+                'VER_PERFIL_ESTUDIANTE',
+                "Visualizó perfil público del estudiante #{$estudiante->id} ({$estudiante->user?->name})"
+            );
+        }
+
+        return Inertia::render('Portal/PerfilEstudiante', [
+            'estudiante' => $estudiante,
+        ]);
+    }
+
+    /**
+     * Perfil Público de la Empresa.
+     */
+    public function perfilEmpresa($id)
+    {
+        $empresa = Empresa::with([
+            'user',
+            'ofertas' => fn($q) => $q->where('estado', 'PUBLICADA')->with('area')->orderBy('created_at', 'desc')
+        ])
+        ->where('id', $id)
+        ->orWhere('user_id', $id)
+        ->firstOrFail();
+
+        $siguiendo = auth()->check()
+            ? \App\Models\EmpresaSeguidor::where('user_id', auth()->id())->where('empresa_id', $empresa->id)->exists()
+            : false;
+
+        return Inertia::render('Portal/PerfilEmpresa', [
+            'empresa' => $empresa,
+            'siguiendo' => $siguiendo,
         ]);
     }
 
@@ -347,5 +511,56 @@ class PortalController extends Controller
         );
 
         return back()->with('success', '¡Cita de validación solicitada con éxito! La Dirección de Carrera se pondrá en contacto al correo y teléfono suministrados.');
+    }
+
+    /**
+     * Subir nuevo comunicado de la carrera para el carrusel de portada.
+     */
+    public function storeComunicado(Request $request)
+    {
+        $validated = $request->validate([
+            'titulo' => 'required|string|max:255',
+            'descripcion' => 'nullable|string|max:1000',
+            'categoria' => 'nullable|string|max:100',
+            'carrera' => 'nullable|string|max:150',
+            'enlace_url' => 'nullable|string|max:500',
+            'imagen' => 'nullable|image|max:10240',
+            'imagen_url' => 'nullable|string|max:500',
+        ]);
+
+        $imageUrl = $request->input('imagen_url');
+
+        if ($request->hasFile('imagen')) {
+            $path = $request->file('imagen')->store('comunicados', 'public');
+            $imageUrl = '/storage/' . $path;
+        }
+
+        if (empty($imageUrl)) {
+            $imageUrl = 'https://images.unsplash.com/photo-1517245386807-bb43f82c33c4?auto=format&fit=crop&w=1400&q=80';
+        }
+
+        Comunicado::create([
+            'titulo' => $validated['titulo'],
+            'descripcion' => $validated['descripcion'] ?? null,
+            'categoria' => $validated['categoria'] ?: 'COMUNICADO OFICIAL',
+            'carrera' => $validated['carrera'] ?: 'Todas las Carreras FICCT',
+            'enlace_url' => $validated['enlace_url'] ?: '/ofertas',
+            'imagen_url' => $imageUrl,
+            'activo' => true,
+            'orden' => (Comunicado::max('orden') ?? 0) + 1,
+        ]);
+
+        return back()->with('success', '¡Comunicado de la carrera publicado exitosamente en el carrusel principal!');
+    }
+
+    /**
+     * Eliminar un comunicado del carrusel.
+     */
+    public function destroyComunicado($id)
+    {
+        $comunicado = Comunicado::findOrFail($id);
+        $comunicado->delete();
+
+        return back()->with('success', 'Comunicado eliminado del carrusel.');
     }
 }

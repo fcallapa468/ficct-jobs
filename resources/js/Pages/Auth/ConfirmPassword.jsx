@@ -16,7 +16,7 @@ export default function ConfirmPassword() {
 
     return (
         <div className="min-h-screen bg-theme-bg flex flex-col justify-center items-center p-4">
-            <Head title="Confirmar Contraseña - Bolsa de Trabajos" />
+            <Head title="Confirmar Contraseña - FICCTJobs" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

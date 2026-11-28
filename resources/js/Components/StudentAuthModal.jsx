@@ -39,14 +39,16 @@ export default function StudentAuthModal({ isOpen, onClose }) {
 
                 {/* Cabecera Sobria y Formal */}
                 <div className="text-center mb-6">
-                    <div className="w-12 h-12 mx-auto mb-3 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200/60 dark:border-blue-800/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shadow-xs">
-                        <AcademicCapIcon className="w-6 h-6" />
-                    </div>
-                    <h3 className="text-lg sm:text-xl font-bold text-theme-text tracking-tight">
-                        Portal de Estudiantes y Candidatos
+                    <img
+                        src="/images/logo/ficct.png"
+                        alt="Escudo FICCT UAGRM"
+                        className="w-12 h-12 mx-auto mb-3 object-contain drop-shadow-xs"
+                    />
+                    <h3 className="text-lg sm:text-xl font-black text-theme-text tracking-tight">
+                        FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span> • Postulantes
                     </h3>
                     <p className="text-xs text-theme-text/70 mt-1 leading-relaxed max-w-xs mx-auto">
-                        Accede a las convocatorias laborales, pasantías y entrevistas universitarias.
+                        Convocatorias laborales y pasantías para las 4 carreras de la FICCT - UAGRM.
                     </p>
                 </div>
 

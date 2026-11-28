@@ -347,7 +347,7 @@ export default function ChatIndex({
                     : 'Coordinación en tiempo real con postulantes y empresas'
             }
         >
-            <Head title="Mensajes y Entrevistas - Bolsa de Trabajos" />
+            <Head title="Mensajes y Entrevistas - FICCTJobs" />
 
             <div className="max-w-6xl mx-auto space-y-6">
 

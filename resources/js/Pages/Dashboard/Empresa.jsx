@@ -378,6 +378,7 @@ export default function Empresa({
         salario: '2500',
         vacantes: 1,
         fecha_cierre: '',
+        carrera_destinada: 'Todas las Carreras FICCT',
         habilidades: [],
     });
 
@@ -634,7 +635,7 @@ export default function Empresa({
             title="Panel de Reclutamiento"
             subtitle="Gestión de Convocatorias, Candidatos y Pagos de Suscripción"
         >
-            <Head title="Panel de Reclutamiento - Empresa" />
+            <Head title="Panel de Reclutamiento - FICCTJobs" />
 
             <div className="max-w-7xl mx-auto space-y-6">
                 
@@ -1068,6 +1069,24 @@ export default function Empresa({
                                                         {area.nombre}
                                                     </option>
                                                 ))}
+                                            </select>
+                                        </div>
+
+                                        {/* Carrera FICCT Destinada */}
+                                        <div>
+                                            <label className="block text-xs font-bold text-theme-text mb-1">
+                                                Carrera FICCT Destinada *
+                                            </label>
+                                            <select
+                                                value={ofertaData.carrera_destinada}
+                                                onChange={(e) => setOfertaData('carrera_destinada', e.target.value)}
+                                                className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 text-xs focus:ring-2 focus:ring-blue-500 cursor-pointer font-bold"
+                                            >
+                                                <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
+                                                <option value="Ingeniería Informática">Ingeniería Informática</option>
+                                                <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
+                                                <option value="Ingeniería en Redes y Telecomunicaciones">Ingeniería en Redes y Telecomunicaciones</option>
+                                                <option value="Ciencias de la Computación">Ciencias de la Computación</option>
                                             </select>
                                         </div>
 

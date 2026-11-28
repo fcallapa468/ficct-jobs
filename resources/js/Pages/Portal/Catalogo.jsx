@@ -25,6 +25,7 @@ const formatFecha = (dateStr, fallback = '-') => {
 
 export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros = {} }) {
     const [q, setQ] = useState(filtros?.q || '');
+    const [carrera, setCarrera] = useState(filtros?.carrera || '');
     const [sector, setSector] = useState(filtros?.sector || '');
     const [areaId, setAreaId] = useState(filtros?.area_id || '');
     const [modalidad, setModalidad] = useState(filtros?.modalidad || '');
@@ -33,6 +34,7 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
     const applyFilters = (customFilters = {}) => {
         const payload = {
             q: q.trim(),
+            carrera: carrera,
             sector: sector,
             area_id: areaId,
             modalidad: modalidad,
@@ -57,11 +59,17 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
 
     const resetFilters = () => {
         setQ('');
+        setCarrera('');
         setSector('');
         setAreaId('');
         setModalidad('');
         setTipoContrato('');
         router.get(route('ofertas'));
+    };
+
+    const handleCarreraChange = (val) => {
+        setCarrera(val);
+        applyFilters({ carrera: val });
     };
 
     const handleSectorChange = (val) => {
@@ -86,22 +94,24 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
 
     return (
         <AppLayout>
-            <Head title="Bolsa de Empleos y Pasantías - UAGRM FICCT" />
+            <Head title="Vacantes y Pasantías - FICCTJobs UAGRM" />
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
                 {/* ENCABEZADO PRINCIPAL */}
                 <div className="mb-6 pb-4 border-b border-theme-border flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div>
-                        <div className="flex items-center gap-2">
-                            <span className="p-2 rounded-xl bg-blue-600/10 text-blue-600 dark:text-blue-400">
-                                <BriefcaseIcon className="w-5 h-5" />
-                            </span>
+                        <div className="flex items-center gap-2.5">
+                            <img
+                                src="/images/logo/ficct.png"
+                                alt="Escudo FICCT"
+                                className="w-9 h-9 object-contain drop-shadow-xs"
+                            />
                             <h1 className="text-2xl sm:text-3xl font-black text-theme-text tracking-tight">
-                                Bolsa de Trabajos y Pasantías
+                                FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span> • Catálogo de Oportunidades
                             </h1>
                         </div>
                         <p className="text-xs text-theme-text/60 mt-1">
-                            Convocatorias laborales y pasantías oficiales coordinadas con la Dirección de Carrera FICCT.
+                            Convocatorias laborales y pasantías oficiales para las 4 carreras de la FICCT - UAGRM.
                         </p>
                     </div>
 
@@ -122,7 +132,7 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                             <h3 className="text-xs font-black uppercase tracking-wider text-theme-text flex items-center gap-1.5">
                                 <span>Filtros de Búsqueda</span>
                             </h3>
-                            {(q || sector || areaId || modalidad || tipoContrato) && (
+                            {(q || carrera || sector || areaId || modalidad || tipoContrato) && (
                                 <button
                                     type="button"
                                     onClick={resetFilters}
@@ -157,6 +167,44 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                                 Buscar
                             </button>
                         </form>
+
+                        {/* Filtro por Carrera FICCT */}
+                        <div className="space-y-2">
+                            <div className="flex items-center gap-1.5">
+                                <img src="/images/logo/ficct.png" alt="FICCT" className="w-4 h-4 object-contain" />
+                                <label className="block text-[11px] font-bold text-theme-text/70 uppercase tracking-wider">
+                                    Carrera FICCT
+                                </label>
+                            </div>
+                            <div className="grid grid-cols-1 gap-1">
+                                {[
+                                    { id: '', label: 'Todas las carreras' },
+                                    { id: 'Ingeniería Informática', label: 'Ingeniería Informática' },
+                                    { id: 'Ingeniería en Sistemas', label: 'Ingeniería en Sistemas' },
+                                    { id: 'Ingeniería en Redes y Telecomunicaciones', label: 'Redes y Telecomunicaciones' },
+                                    { id: 'Ciencias de la Computación', label: 'Ciencias de la Computación' },
+                                ].map((c) => (
+                                    <label
+                                        key={c.id}
+                                        className={`flex items-center gap-2 p-2 rounded-xl text-xs cursor-pointer transition-colors ${
+                                            carrera === c.id
+                                                ? 'bg-blue-600 text-white font-bold shadow-xs'
+                                                : 'text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
+                                        }`}
+                                    >
+                                        <input
+                                            type="radio"
+                                            name="carrera_radio"
+                                            value={c.id}
+                                            checked={carrera === c.id}
+                                            onChange={() => handleCarreraChange(c.id)}
+                                            className="text-blue-600 focus:ring-blue-500 rounded-full"
+                                        />
+                                        <span>{c.label}</span>
+                                    </label>
+                                ))}
+                            </div>
+                        </div>
 
                         {/* Filtro por Sector: Público vs Privado */}
                         <div className="space-y-2">
@@ -370,6 +418,13 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                                                     <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
                                                         ✓ {cuposLibres} vacante{cuposLibres !== 1 ? 's' : ''} disponible{cuposLibres !== 1 ? 's' : ''}
                                                     </span>
+
+                                                    {/* Carrera Destinada FICCT */}
+                                                    {oferta.carrera_destinada && (
+                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-800 flex items-center gap-1">
+                                                            🎓 {oferta.carrera_destinada}
+                                                        </span>
+                                                    )}
                                                 </div>
 
                                                 {/* Título de la Vacante */}

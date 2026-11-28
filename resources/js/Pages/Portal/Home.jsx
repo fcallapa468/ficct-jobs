@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import ReelsCarousel from '../../Components/ReelsCarousel';
+import ComunicadosCarousel from '../../Components/ComunicadosCarousel';
 import {
     BriefcaseIcon,
     AcademicCapIcon,
@@ -21,7 +22,7 @@ import {
     ArrowRightIcon,
 } from '../../Components/Icons';
 
-export default function Home({ reels = [], ofertas = [], areas = [], empresas = [], stats = {} }) {
+export default function Home({ comunicados = [], reels = [], ofertas = [], areas = [], empresas = [], stats = {} }) {
     const [searchQuery, setSearchQuery] = useState('');
 
     const handleSearch = (e) => {
@@ -56,12 +57,12 @@ export default function Home({ reels = [], ofertas = [], areas = [], empresas = 
 
     return (
         <AppLayout>
-            <Head title="Bolsa de Trabajos - Conectando Talento y Empresas" />
+            <Head title="FICCTJobs - Portal Laboral Oficial FICCT UAGRM" />
 
             {/* ========================================================= */}
             {/* HERO SECTION DE ALTO IMPACTO */}
             {/* ========================================================= */}
-            <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-900 pt-12 pb-16 sm:pt-16 sm:pb-20 text-white border-b border-slate-800">
+            <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-900 pt-10 pb-16 sm:pt-14 sm:pb-20 text-white border-b border-slate-800">
                 {/* Elementos ambientales de fondo */}
                 <div className="absolute inset-0 pointer-events-none opacity-20">
                     <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-blue-600 blur-3xl"></div>
@@ -69,19 +70,8 @@ export default function Home({ reels = [], ofertas = [], areas = [], empresas = 
                 </div>
 
                 <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-                    {/* Titular Principal */}
-                    <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black tracking-tight leading-tight max-w-4xl mx-auto mb-5">
-                        El puente directo entre tu carrera y las{' '}
-                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-blue-400 via-teal-300 to-indigo-200">
-                            empresas líderes
-                        </span>{' '}
-                        de Bolivia
-                    </h1>
-
-                    {/* Subtítulo */}
-                    <p className="text-sm sm:text-base lg:text-lg text-slate-300 max-w-2xl mx-auto mb-8 leading-relaxed font-normal">
-                        Encuentra pasantías universitarias, primeros empleos y convocatorias profesionales en tecnología, validadas directamente por la Dirección de Carrera.
-                    </p>
+                    {/* CARRUSEL DE COMUNICADOS & CONVOCATORIAS DE LA CARRERA */}
+                    <ComunicadosCarousel comunicados={comunicados} />
 
                     {/* BUSCADOR HERO ELEGANTE */}
                     <div className="max-w-2xl mx-auto bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/20 shadow-2xl">
@@ -124,103 +114,10 @@ export default function Home({ reels = [], ofertas = [], areas = [], empresas = 
                 </div>
             </section>
 
-            {/* ========================================================= */}
-            {/* EMPRESAS Y ORGANIZACIONES ALIADAS (SOCIAL PROOF) */}
-            {/* ========================================================= */}
-            <section className="border-b border-theme-border bg-theme-card/60 backdrop-blur-xs py-7">
-                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-                    <div className="text-center mb-4">
-                        <span className="text-[11px] font-bold uppercase tracking-wider text-theme-text/60">
-                            Empresas e instituciones con convenios y convocatorias activas
-                        </span>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3 items-center justify-center">
-                        {(empresas && empresas.length > 0 ? empresas : [
-                            { id: 1, nombre_comercial: 'Banco FIE', sector_industrial: 'Banca & FinTech' },
-                            { id: 2, nombre_comercial: 'Jalasoft', sector_industrial: 'Software Global' },
-                            { id: 3, nombre_comercial: 'Droguería INTI', sector_industrial: 'Farmacéutica' },
-                            { id: 4, nombre_comercial: 'Sofía LTDA.', sector_industrial: 'Agroindustria' },
-                            { id: 5, nombre_comercial: 'Tigo Bolivia', sector_industrial: 'Telecomunicaciones' },
-                        ]).map((emp) => (
-                            <Link
-                                key={emp.id}
-                                href={route('ofertas', { q: emp.nombre_comercial })}
-                                className="p-3 rounded-xl bg-theme-bg/60 hover:bg-theme-bg border border-theme-border hover:border-blue-500/50 transition-all flex items-center gap-2.5 group"
-                            >
-                                <img
-                                    src={emp.logo_url && !emp.logo_url.includes('name=Empresa') ? emp.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
-                                    alt={emp.nombre_comercial}
-                                    className="w-8 h-8 rounded-lg object-cover border border-theme-border/60 shrink-0"
-                                />
-                                <div className="min-w-0 flex-1">
-                                    <h4 className="text-xs font-bold text-theme-text truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
-                                        {emp.nombre_comercial}
-                                    </h4>
-                                    <span className="text-[10px] text-theme-text/60 truncate block">
-                                        {emp.sector_industrial || 'Empresa Aliada'}
-                                    </span>
-                                </div>
-                            </Link>
-                        ))}
-                    </div>
-                </div>
-            </section>
-
             {/* CONTENIDO PRINCIPAL */}
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-12">
-                {/* REELS DE VACANTES (STORIES 9:16) */}
-                {reels && reels.length > 0 && (
-                    <section>
-                        <ReelsCarousel reels={reels} />
-                    </section>
-                )}
-
                 {/* ========================================================= */}
-                {/* ÁREAS TECNOLÓGICAS */}
-                {/* ========================================================= */}
-                <section>
-                    <div className="flex items-center justify-between mb-5">
-                        <div>
-                            <h2 className="text-xl sm:text-2xl font-black text-theme-text tracking-tight">
-                                Áreas Profesionales
-                            </h2>
-                            <p className="text-xs text-theme-text/60 mt-0.5">
-                                Convocatorias organizadas según especialidad y perfil técnico
-                            </p>
-                        </div>
-                        <Link
-                            href={route('ofertas')}
-                            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
-                        >
-                            <span>Ver catálogo</span>
-                            <ArrowRightIcon className="w-3.5 h-3.5" />
-                        </Link>
-                    </div>
-
-                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
-                        {areas.map((area) => (
-                            <Link
-                                key={area.id}
-                                href={route('ofertas', { area_id: area.id })}
-                                className="p-4 rounded-2xl bg-theme-card border border-theme-border hover:border-blue-500/50 hover:shadow-md transition-all text-center group flex flex-col items-center justify-between min-h-[110px]"
-                            >
-                                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
-                                    {getAreaIcon(area.nombre)}
-                                </div>
-                                <h3 className="text-xs font-bold text-theme-text line-clamp-2 leading-tight">
-                                    {area.nombre}
-                                </h3>
-                                <span className="text-[10px] text-theme-text/60 mt-1 font-semibold">
-                                    {area.ofertas_count || 0} vacantes
-                                </span>
-                            </Link>
-                        ))}
-                    </div>
-                </section>
-
-                {/* ========================================================= */}
-                {/* VACANTES DISPONIBLES */}
+                {/* VACANTES DISPONIBLES (JUSTO DEBAJO DEL BANNER) */}
                 {/* ========================================================= */}
                 <section>
                     <div className="flex items-center justify-between mb-5">
@@ -327,16 +224,119 @@ export default function Home({ reels = [], ofertas = [], areas = [], empresas = 
                     </div>
                 </section>
 
+                {/* REELS DE VACANTES (STORIES 9:16) */}
+                {reels && reels.length > 0 && (
+                    <section>
+                        <ReelsCarousel reels={reels} />
+                    </section>
+                )}
+
+                {/* ========================================================= */}
+                {/* ÁREAS TECNOLÓGICAS */}
+                {/* ========================================================= */}
+                <section>
+                    <div className="flex items-center justify-between mb-5">
+                        <div>
+                            <h2 className="text-xl sm:text-2xl font-black text-theme-text tracking-tight">
+                                Áreas Profesionales
+                            </h2>
+                            <p className="text-xs text-theme-text/60 mt-0.5">
+                                Convocatorias organizadas según especialidad y perfil técnico
+                            </p>
+                        </div>
+                        <Link
+                            href={route('ofertas')}
+                            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                        >
+                            <span>Ver catálogo</span>
+                            <ArrowRightIcon className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3.5">
+                        {areas.map((area) => (
+                            <Link
+                                key={area.id}
+                                href={route('ofertas', { area_id: area.id })}
+                                className="p-4 rounded-2xl bg-theme-card border border-theme-border hover:border-blue-500/50 hover:shadow-md transition-all text-center group flex flex-col items-center justify-between min-h-[110px]"
+                            >
+                                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/50 flex items-center justify-center mb-2 group-hover:scale-105 transition-transform">
+                                    {getAreaIcon(area.nombre)}
+                                </div>
+                                <h3 className="text-xs font-bold text-theme-text line-clamp-2 leading-tight">
+                                    {area.nombre}
+                                </h3>
+                                <span className="text-[10px] text-theme-text/60 mt-1 font-semibold">
+                                    {area.ofertas_count || 0} vacantes
+                                </span>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+
+                {/* ========================================================= */}
+                {/* EMPRESAS Y ORGANIZACIONES ALIADAS (PASADA MÁS ABAJO) */}
+                {/* ========================================================= */}
+                <section className="p-6 sm:p-8 rounded-3xl bg-theme-card/60 border border-theme-border shadow-xs">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-6">
+                        <div>
+                            <h2 className="text-xl sm:text-2xl font-black text-theme-text tracking-tight">
+                                Empresas e Instituciones Aliadas
+                            </h2>
+                            <p className="text-xs text-theme-text/60 mt-0.5">
+                                Empresas con convenios y convocatorias activas para la FICCT
+                            </p>
+                        </div>
+                        <Link
+                            href={route('ofertas')}
+                            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline flex items-center gap-1"
+                        >
+                            <span>Ver todas las empresas</span>
+                            <ArrowRightIcon className="w-3.5 h-3.5" />
+                        </Link>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3.5 items-center justify-center">
+                        {(empresas && empresas.length > 0 ? empresas : [
+                            { id: 1, nombre_comercial: 'Banco FIE', sector_industrial: 'Banca & FinTech' },
+                            { id: 2, nombre_comercial: 'Jalasoft', sector_industrial: 'Software Global' },
+                            { id: 3, nombre_comercial: 'Droguería INTI', sector_industrial: 'Farmacéutica' },
+                            { id: 4, nombre_comercial: 'Sofía LTDA.', sector_industrial: 'Agroindustria' },
+                            { id: 5, nombre_comercial: 'Tigo Bolivia', sector_industrial: 'Telecomunicaciones' },
+                        ]).map((emp) => (
+                            <Link
+                                key={emp.id}
+                                href={route('ofertas', { q: emp.nombre_comercial })}
+                                className="p-3.5 rounded-2xl bg-theme-bg/80 hover:bg-theme-bg border border-theme-border hover:border-blue-500/50 hover:shadow-md transition-all flex items-center gap-3 group"
+                            >
+                                <img
+                                    src={emp.logo_url && !emp.logo_url.includes('name=Empresa') ? emp.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                                    alt={emp.nombre_comercial}
+                                    className="w-9 h-9 rounded-xl object-cover border border-theme-border/60 shrink-0 shadow-xs"
+                                />
+                                <div className="min-w-0 flex-1">
+                                    <h4 className="text-xs font-bold text-theme-text truncate group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors">
+                                        {emp.nombre_comercial}
+                                    </h4>
+                                    <span className="text-[10px] text-theme-text/60 truncate block">
+                                        {emp.sector_industrial || 'Empresa Aliada'}
+                                    </span>
+                                </div>
+                            </Link>
+                        ))}
+                    </div>
+                </section>
+
                 {/* ========================================================= */}
                 {/* CÓMO FUNCIONA EL PROCESO (3 PASOS CLAROS) */}
                 {/* ========================================================= */}
                 <section className="py-6 border-t border-theme-border">
                     <div className="text-center max-w-xl mx-auto mb-8">
                         <h2 className="text-lg sm:text-xl font-bold text-theme-text">
-                            ¿Cómo funciona la Bolsa de Trabajos?
+                            ¿Cómo funciona FICCTJobs?
                         </h2>
                         <p className="text-xs text-theme-text/60 mt-1">
-                            Un proceso ágil y transparente para conectar postulantes con oportunidades laborales
+                            Un proceso ágil y transparente para conectar a las 4 carreras de la FICCT con oportunidades laborales
                         </p>
                     </div>
 

@@ -17,7 +17,7 @@ class ContadorVisitasMiddleware
     public function handle(Request $request, Closure $next): Response
     {
         // Solo contar peticiones GET y evitar llamadas internas/API/assets
-        if ($request->isMethod('GET') && !$request->wantsJson()) {
+        if ($request->isMethod('GET') && (!$request->wantsJson() || $request->header('X-Inertia'))) {
             $ruta = $request->path() === '' || $request->path() === '/' ? 'home' : $request->path();
 
             // Ignorar ciertas rutas como assets, debugbar, storage, etc.

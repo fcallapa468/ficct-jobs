@@ -26,6 +26,7 @@ class Oferta extends Model
         'duracion_meses',
         'fecha_inicio_estimada',
         'video_url',
+        'carrera_destinada',
         'estado',
     ];
 
@@ -56,6 +57,11 @@ class Oferta extends Model
     public function ofertaHabilidades()
     {
         return $this->hasMany(OfertaHabilidad::class, 'oferta_id');
+    }
+
+    public function favoritos()
+    {
+        return $this->hasMany(Favorito::class, 'oferta_id');
     }
 
     public function postulaciones()

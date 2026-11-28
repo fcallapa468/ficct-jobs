@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Head, Link, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import {
     BriefcaseIcon,
@@ -13,6 +13,7 @@ import {
     UsersIcon,
     ClockIcon,
 } from '../../Components/Icons';
+import Swal from 'sweetalert2';
 
 // Formateador de fecha seguro a formato DD/MM/AA (ej: 24/11/26)
 const formatFecha = (dateStr, fallback = '-') => {
@@ -22,27 +23,35 @@ const formatFecha = (dateStr, fallback = '-') => {
         const isoMatch = str.match(/^(\d{4})-(\d{2})-(\d{2})/);
         if (isoMatch) {
             const [, yyyy, mm, dd] = isoMatch;
-            return `${dd}/${mm}/${yyyy.slice(-2)}`;
-        }
-        const usMatch = str.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
-        if (usMatch) {
-            let [, p1, p2, yr] = usMatch;
-            let n1 = parseInt(p1, 10);
-            let n2 = parseInt(p2, 10);
-            let y = yr.length === 4 ? yr.slice(-2) : yr;
-            if (n1 > 12 && n2 <= 12) {
-                return `${String(n1).padStart(2, '0')}/${String(n2).padStart(2, '0')}/${y}`;
-            }
-            return `${String(n2).padStart(2, '0')}/${String(n1).padStart(2, '0')}/${y}`;
+            return `${dd}/${mm}/${yyyy}`;
         }
         const d = new Date(dateStr);
         if (isNaN(d.getTime())) return dateStr;
         const dia = String(d.getDate()).padStart(2, '0');
         const mes = String(d.getMonth() + 1).padStart(2, '0');
-        const anio = String(d.getFullYear()).slice(-2);
+        const anio = String(d.getFullYear());
         return `${dia}/${mes}/${anio}`;
     } catch {
         return dateStr;
+    }
+};
+
+// Cálculo de tiempo transcurrido (ej: hace 3 horas, hace 2 días)
+const tiempoTranscurrido = (dateStr) => {
+    if (!dateStr) return 'Reciente';
+    try {
+        const date = new Date(dateStr);
+        const now = new Date();
+        const diffMs = now - date;
+        const diffHrs = Math.floor(diffMs / (1000 * 60 * 60));
+        if (diffHrs < 1) return 'Hace unos momentos';
+        if (diffHrs === 1) return 'Hace 1 hora';
+        if (diffHrs < 24) return `Hace ${diffHrs} horas`;
+        const diffDias = Math.floor(diffHrs / 24);
+        if (diffDias === 1) return 'Hace 1 día';
+        return `Hace ${diffDias} días`;
+    } catch {
+        return 'Reciente';
     }
 };
 
@@ -51,15 +60,23 @@ export default function DetalleOferta({
     yaPostulado = false,
     postulacionActual = null,
     postulantesVacante = [],
+    esFavorito: initialFavorito = false,
+    siguiendoEmpresa: initialSiguiendo = false,
+    totalVacantesEmpresa = 1,
+    vacantesSimilares = [],
 }) {
     const { auth } = usePage().props;
     const [showModal, setShowModal] = useState(false);
+    const [isFavorito, setIsFavorito] = useState(initialFavorito);
+    const [isFollowing, setIsFollowing] = useState(initialSiguiendo);
 
     const user = auth?.user;
     const isDirector = user?.rol_id === 1 || user?.rol_nombre === 'DIRECTOR' || user?.rol?.nombre === 'DIRECTOR';
     const isEmpresa = user?.rol_id === 4 || user?.rol_nombre === 'EMPRESA' || user?.rol?.nombre === 'EMPRESA';
-    const isSecretaria = user?.rol_id === 2 || user?.rol_nombre === 'SECRETARIA' || user?.rol?.nombre === 'SECRETARIA';
     const isEstudiante = user?.rol_id === 3 || user?.rol_nombre === 'ESTUDIANTE' || user?.rol?.nombre === 'ESTUDIANTE';
+
+    const empresa = oferta?.empresa || {};
+    const habilidades = oferta?.habilidades || [];
 
     const { data, setData, post, processing, errors } = useForm({
         mensaje_presentacion: '',
@@ -69,17 +86,80 @@ export default function DetalleOferta({
     const submitPostulacion = (e) => {
         e.preventDefault();
         post(route('ofertas.postular', oferta.id), {
-            onSuccess: () => setShowModal(false),
+            onSuccess: () => {
+                setShowModal(false);
+                Swal.fire({
+                    title: '¡Postulación enviada!',
+                    text: 'Tu postulación fue registrada con éxito en el sistema.',
+                    icon: 'success',
+                });
+            },
         });
+    };
+
+    const handleToggleFavorito = () => {
+        if (!auth?.user) {
+            router.visit(route('login'));
+            return;
+        }
+
+        router.post(route('ofertas.favorito', oferta.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsFavorito(!isFavorito);
+                Swal.fire({
+                    title: !isFavorito ? '¡Guardada en favoritos!' : 'Removida de favoritos',
+                    text: !isFavorito ? 'Esta vacante se guardó en tu lista de empleos guardados.' : 'La vacante fue eliminada de tus favoritos.',
+                    icon: 'success',
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            },
+        });
+    };
+
+    const handleToggleSeguir = () => {
+        if (!auth?.user) {
+            router.visit(route('login'));
+            return;
+        }
+
+        router.post(route('empresas.seguir', empresa.id), {}, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setIsFollowing(!isFollowing);
+                Swal.fire({
+                    title: !isFollowing ? '¡Empresa seguida!' : 'Has dejado de seguir',
+                    text: !isFollowing ? `Ahora sigues a ${empresa.nombre_comercial}.` : 'Ya no recibirás alertas de esta empresa.',
+                    icon: 'success',
+                    toast: true,
+                    position: 'top-end',
+                    showConfirmButton: false,
+                    timer: 2000,
+                });
+            },
+        });
+    };
+
+    const shareFacebook = () => {
+        const url = encodeURIComponent(window.location.href);
+        window.open(`https://www.facebook.com/sharer/sharer.php?u=${url}`, '_blank');
+    };
+
+    const shareWhatsApp = () => {
+        const text = encodeURIComponent(`Mira esta vacante laboral en FICCTJobs: ${oferta.titulo} - ${window.location.href}`);
+        window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
     };
 
     return (
         <AppLayout>
-            <Head title={`${oferta.titulo || 'Oferta'} - Bolsa de Trabajos`} />
+            <Head title={`${oferta.titulo || 'Vacante'} - ${empresa.nombre_comercial || 'FICCTJobs'}`} />
 
-            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
                 {/* Breadcrumbs */}
-                <div className="flex items-center gap-2 text-xs text-theme-text/60 mb-6">
+                <div className="flex items-center gap-2 text-xs text-theme-text/60">
                     <Link href={route('home')} className="hover:underline">Inicio</Link>
                     <span>/</span>
                     <Link href={route('ofertas')} className="hover:underline">Vacantes</Link>
@@ -87,349 +167,476 @@ export default function DetalleOferta({
                     <span className="text-theme-text font-bold truncate max-w-xs">{oferta.titulo}</span>
                 </div>
 
-                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-                    {/* COLUMNA PRINCIPAL */}
-                    <div className="lg:col-span-2 space-y-6">
-                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm">
-                            <div className="flex items-start justify-between gap-4 mb-4">
-                                <div className="flex items-center gap-3">
-                                    <img
-                                        src={oferta.empresa?.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(oferta.empresa?.nombre_comercial || 'E')}`}
-                                        alt="Logo"
-                                        className="w-14 h-14 rounded-2xl object-cover border border-theme-border shadow-md"
-                                    />
-                                    <div>
-                                        <h1 className="text-xl sm:text-2xl font-black text-theme-text leading-tight">{oferta.titulo}</h1>
-                                        <p className="text-xs text-theme-text/70 mt-1 font-semibold">
-                                            {oferta.empresa?.nombre_comercial} • {oferta.empresa?.sector_industrial}
-                                        </p>
-                                    </div>
-                                </div>
-                            </div>
+                {/* ========================================================= */}
+                {/* CABECERA SUPERIOR ANCHA (ESTILO TRABAJITO - IMAGEN 3)     */}
+                {/* ========================================================= */}
+                <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-xs">
+                    <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+                        {/* Izquierda: Logo y Título */}
+                        <div className="flex items-start sm:items-center gap-4">
+                            <Link href={route('empresas.perfil', empresa.id || 1)} className="shrink-0 group">
+                                <img
+                                    src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                    alt={empresa.nombre_comercial}
+                                    className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-theme-border shadow-md group-hover:scale-105 transition-transform"
+                                />
+                            </Link>
 
-                            {/* Badges */}
-                            <div className="flex flex-wrap gap-2 py-4 border-y border-theme-border my-6">
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 font-semibold text-xs border border-blue-200/50 dark:border-blue-800/50">
-                                    <BriefcaseIcon className="w-3.5 h-3.5" />
-                                    <span>{oferta.modalidad}</span>
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 font-semibold text-xs border border-slate-200/60 dark:border-slate-700/60">
-                                    <span>{oferta.tipo_contrato}</span>
-                                </span>
-                                <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-emerald-50 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-300 font-semibold text-xs border border-emerald-200/50 dark:border-emerald-800/50">
-                                    <span>{oferta.salario > 0 ? `Bs. ${Number(oferta.salario).toLocaleString()}` : 'A convenir'}</span>
-                                </span>
-                                <span className="inline-flex items-center px-3 py-1 rounded-xl bg-theme-bg border border-theme-border text-theme-text font-bold text-xs">
-                                    <MapPinIcon className="w-3.5 h-3.5 inline mr-1 text-theme-text/60" />
-                                    <span>{oferta.ubicacion}</span>
-                                </span>
-                            </div>
+                            <div className="space-y-1.5">
+                                <h1 className="text-xl sm:text-2xl lg:text-3xl font-black text-theme-text tracking-tight uppercase leading-snug">
+                                    {oferta.titulo} <span className="text-theme-text/50 font-normal">· {empresa.nombre_comercial}</span>
+                                </h1>
 
-                            {/* Descripción */}
-                            <div className="space-y-4 text-theme-text/80 text-sm leading-relaxed">
-                                <h2 className="text-base font-extrabold text-theme-text">Descripción del Empleo</h2>
-                                <p className="whitespace-pre-line">{oferta.descripcion}</p>
-
-                                {oferta.requisitos && (
-                                    <>
-                                        <h2 className="text-base font-extrabold text-theme-text pt-4">Requisitos del Puesto</h2>
-                                        <p className="whitespace-pre-line">{oferta.requisitos}</p>
-                                    </>
-                                )}
-
-                                {oferta.beneficios && (
-                                    <>
-                                        <h2 className="text-base font-extrabold text-theme-text pt-4">Beneficios Ofrecidos</h2>
-                                        <p className="whitespace-pre-line">{oferta.beneficios}</p>
-                                    </>
-                                )}
-                            </div>
-                        </div>
-
-                        {/* SECCIÓN EXCLUSIVA DE SUPERVISIÓN: POSTULANTES Y PASANTÍAS DE ESTA VACANTE */}
-                        {(isDirector || isEmpresa) && (
-                            <div id="supervision-postulantes" className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-sm space-y-5 animate-fade-in">
-                                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-theme-border/70 pb-4">
-                                    <div className="flex items-center gap-3">
-                                        <div className="w-10 h-10 rounded-2xl bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300 flex items-center justify-center shrink-0">
-                                            <UsersIcon className="w-5 h-5" />
-                                        </div>
-                                        <div>
-                                            <h2 className="text-lg font-black text-theme-text flex items-center gap-2">
-                                                <span>Postulantes & Estado de Desempeño</span>
-                                            </h2>
-                                            <p className="text-xs text-theme-text/60">
-                                                Supervisión de alumnos postulados a esta vacante específica y evaluación de pasantías.
-                                            </p>
-                                        </div>
-                                    </div>
-                                    <span className="self-start sm:self-auto px-3 py-1 rounded-full text-xs font-black bg-blue-600 text-white shadow-xs">
-                                        {postulantesVacante.length} {postulantesVacante.length === 1 ? 'postulante' : 'postulantes'}
+                                {/* Metadatos con iconos */}
+                                <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-theme-text/70">
+                                    <span className="flex items-center gap-1.5 font-semibold">
+                                        <BriefcaseIcon className="w-4 h-4 text-slate-400" />
+                                        <span>{oferta.area?.nombre || empresa.sector_industrial || 'Banca & TI'}</span>
+                                    </span>
+                                    <span className="flex items-center gap-1.5">
+                                        <MapPinIcon className="w-4 h-4 text-slate-400" />
+                                        <span>{oferta.ubicacion || 'Santa Cruz, Bolivia'}</span>
+                                    </span>
+                                    <span className="flex items-center gap-1.5 text-theme-text/60">
+                                        <ClockIcon className="w-4 h-4 text-slate-400" />
+                                        <span>{tiempoTranscurrido(oferta.created_at)} · publicado el {formatFecha(oferta.created_at)}</span>
                                     </span>
                                 </div>
 
-                                {postulantesVacante.length > 0 ? (
-                                    <div className="overflow-x-auto">
-                                        <table className="w-full text-left text-xs text-theme-text">
-                                            <thead className="border-b border-theme-border text-theme-text/60 uppercase text-[10px] font-black">
-                                                <tr>
-                                                    <th className="py-3 px-3">Estudiante</th>
-                                                    <th className="py-3 px-3">Fecha</th>
-                                                    <th className="py-3 px-3">Etapa / Estado</th>
-                                                    <th className="py-3 px-3">Desempeño / Convalidación</th>
+                                {/* Badges de modalidad y destacado */}
+                                <div className="flex flex-wrap items-center gap-2 pt-1">
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                                        {oferta.modalidad || 'Tiempo completo'}
+                                    </span>
+                                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
+                                        Destacado Oficial FICCT
+                                    </span>
+                                    {oferta.carrera_destinada && (
+                                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-100 text-indigo-800 dark:bg-indigo-900/40 dark:text-indigo-300">
+                                            {oferta.carrera_destinada}
+                                        </span>
+                                    )}
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Derecha: Botón Aplicar al Empleo + Botón Favorito (Bookmark) */}
+                        <div className="flex items-center gap-3 shrink-0 self-start lg:self-center">
+                            {isDirector ? (
+                                <span className="px-4 py-2.5 rounded-xl bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300 font-bold text-xs">
+                                    Supervisión Dirección
+                                </span>
+                            ) : yaPostulado ? (
+                                <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
+                                    <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
+                                    <span>Ya te postulaste</span>
+                                </div>
+                            ) : auth?.user ? (
+                                <button
+                                    type="button"
+                                    onClick={() => setShowModal(true)}
+                                    className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all cursor-pointer whitespace-nowrap"
+                                >
+                                    Aplicar al empleo
+                                </button>
+                            ) : (
+                                <Link
+                                    href={route('login')}
+                                    className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all whitespace-nowrap"
+                                >
+                                    Aplicar al empleo
+                                </Link>
+                            )}
+
+                            {/* BOTÓN DE GUARDAR EN FAVORITOS (BOOKMARK) */}
+                            <button
+                                type="button"
+                                onClick={handleToggleFavorito}
+                                title={isFavorito ? 'Remover de favoritos' : 'Guardar en favoritos'}
+                                className={`w-11 h-11 rounded-xl border flex items-center justify-center transition-all cursor-pointer shadow-xs ${
+                                    isFavorito
+                                        ? 'bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-600 dark:text-blue-400 shadow-blue-500/10'
+                                        : 'bg-theme-bg border-theme-border text-theme-text/60 hover:text-blue-600 hover:border-blue-400 hover:bg-black/5 dark:hover:bg-white/5'
+                                }`}
+                            >
+                                <svg
+                                    className="w-5 h-5 transition-transform active:scale-125"
+                                    fill={isFavorito ? 'currentColor' : 'none'}
+                                    stroke="currentColor"
+                                    strokeWidth={isFavorito ? '0' : '2'}
+                                    viewBox="0 0 24 24"
+                                >
+                                    <path
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        d="M17.593 3.322c1.1.128 1.907 1.077 1.907 2.185V21L12 17.25 4.5 21V5.507c0-1.108.806-2.057 1.907-2.185a48.507 48.507 0 0111.186 0z"
+                                    />
+                                </svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                {/* ========================================================= */}
+                {/* CUERPO PRINCIPAL EN 2 COLUMNAS (IMAGEN 1 Y 2)             */}
+                {/* ========================================================= */}
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+                    {/* COLUMNA IZQUIERDA (2/3): DESCRIPCIÓN ESTRUCTURADA Y CONTENIDO */}
+                    <div className="lg:col-span-2 space-y-6">
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-xs space-y-6">
+                            {/* Pitch / Introducción de la Empresa */}
+                            <div className="space-y-2 border-b border-theme-border/60 pb-5">
+                                <p className="text-xs sm:text-sm text-theme-text/90 font-medium leading-relaxed">
+                                    {empresa.nombre_comercial} impulsa tu talento universitario y te invita a ser parte de su equipo. 🌟💼
+                                </p>
+                                <p className="text-xs font-bold text-theme-text">
+                                    Base: <span className="font-semibold text-theme-text/80">{oferta.ubicacion || 'Santa Cruz'}</span> | Modalidad: <span className="font-semibold text-theme-text/80">{oferta.modalidad || 'Presencial'}</span>
+                                </p>
+                                <p className="text-xs text-theme-text/70 italic leading-relaxed pt-1">
+                                    ¿Te apasiona el mundo de la tecnología y quieres potenciar tus habilidades en una institución líder? ¡Esta es tu oportunidad para marcar la diferencia y transformar tu futuro profesional! 🚀✨
+                                </p>
+                            </div>
+
+                            {/* Sección 1: ¿Qué buscamos en ti? */}
+                            <div className="space-y-3">
+                                <h3 className="text-sm sm:text-base font-extrabold text-theme-text flex items-center gap-2">
+                                    <span>🧠 ¿Qué buscamos en ti?</span>
+                                </h3>
+                                <ul className="space-y-2 text-xs sm:text-sm text-theme-text/80 leading-relaxed list-disc list-inside">
+                                    {oferta.carrera_destinada ? (
+                                        <li>Estudiante o egresado de <strong>{oferta.carrera_destinada}</strong> (FICCT - UAGRM).</li>
+                                    ) : (
+                                        <li>Estudiante o titulado de las 4 carreras oficiales de la FICCT.</li>
+                                    )}
+                                    <li>Dominio o interés demostrado en las tecnologías clave del puesto.</li>
+                                    <li>Capacidad analítica para proponer mejoras en procesos y desarrollo de soluciones.</li>
+                                    {oferta.requisitos ? (
+                                        <li className="whitespace-pre-line list-none pt-1 text-xs text-theme-text/75">{oferta.requisitos}</li>
+                                    ) : (
+                                        <li>Compromiso y motivación para aprender en proyectos de escala real.</li>
+                                    )}
+                                </ul>
+                            </div>
+
+                            {/* Sección 2: Tus superpoderes del día a día */}
+                            <div className="space-y-3 border-t border-theme-border/60 pt-5">
+                                <h3 className="text-sm sm:text-base font-extrabold text-theme-text flex items-center gap-2">
+                                    <span>⚡ Tus superpoderes del día a día</span>
+                                </h3>
+                                <div className="text-xs sm:text-sm text-theme-text/80 leading-relaxed whitespace-pre-line">
+                                    {oferta.descripcion || (
+                                        <ul className="space-y-2 list-disc list-inside">
+                                            <li>Participar en el ciclo de diseño, implementación y pruebas de aplicaciones.</li>
+                                            <li>Coordinar con tutores y equipos multidisciplinarios para el despliegue de funcionalidades.</li>
+                                            <li>Analizar requerimientos técnicos y documentar buenas prácticas institucionales.</li>
+                                        </ul>
+                                    )}
+                                </div>
+                            </div>
+
+                            {/* Sección 3: Habilidades Blandas Deseadas */}
+                            <div className="space-y-3 border-t border-theme-border/60 pt-5">
+                                <h3 className="text-sm sm:text-base font-extrabold text-theme-text flex items-center gap-2">
+                                    <span>📌 Habilidades Blandas Deseadas</span>
+                                </h3>
+                                <ul className="space-y-1.5 text-xs sm:text-sm text-theme-text/80 list-disc list-inside">
+                                    <li>Pensamiento analítico y resolución de problemas.</li>
+                                    <li>Trabajo en equipo y comunicación asertiva.</li>
+                                    <li>Proactividad, autonomía y tolerancia al desafío.</li>
+                                    <li>Compromiso con la calidad y puntualidad en entregables.</li>
+                                </ul>
+                            </div>
+
+                            {/* Sección 4: Beneficios */}
+                            <div className="space-y-3 border-t border-theme-border/60 pt-5">
+                                <h3 className="text-sm sm:text-base font-extrabold text-theme-text flex items-center gap-2">
+                                    <span>💡 Beneficios</span>
+                                </h3>
+                                <ul className="space-y-1.5 text-xs sm:text-sm text-theme-text/80 list-disc list-inside">
+                                    <li>Oportunidades reales de crecimiento y contratación al finalizar la pasantía.</li>
+                                    <li>Ambiente laboral colaborativo y mentoría constante de profesionales senior.</li>
+                                    <li>Certificación de horas académicas y convalidación institucional FICCT.</li>
+                                    {oferta.beneficios && (
+                                        <li className="list-none pt-1 whitespace-pre-line text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                                            {oferta.beneficios}
+                                        </li>
+                                    )}
+                                </ul>
+                            </div>
+
+                            {/* Mensaje de Cierre y Botones de Compartir (Imagen 2) */}
+                            <div className="border-t border-theme-border/60 pt-5 space-y-4">
+                                <p className="text-xs font-bold text-theme-text/70 flex items-center gap-2">
+                                    <span>📥 ¡Postúlate hoy en FICCTJobs y transforma tu futuro profesional!</span>
+                                </p>
+
+                                <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+                                    <div className="flex items-center gap-2 text-xs font-bold text-theme-text/70">
+                                        <svg className="w-4 h-4 text-theme-text/60" fill="none" viewBox="0 0 24 24" strokeWidth="1.75" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" d="M7.217 10.907a2.25 2.25 0 100 2.186m0-2.186c.18.324.283.696.283 1.093s-.103.77-.283 1.093m0-2.186l9.566-5.314m-9.566 7.5l9.566 5.314m0 0a2.25 2.25 0 103.935 2.186 2.25 2.25 0 00-3.935-2.186zm0-12.814a2.25 2.25 0 103.933-2.185 2.25 2.25 0 00-3.933 2.185z" />
+                                        </svg>
+                                        <span>Comparte este trabajo:</span>
+                                    </div>
+
+                                    <div className="flex items-center gap-2">
+                                        <button
+                                            type="button"
+                                            onClick={shareFacebook}
+                                            className="px-4 py-2 rounded-xl bg-[#1877F2] hover:bg-[#166fe5] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                                        >
+                                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                            </svg>
+                                            <span>Facebook</span>
+                                        </button>
+
+                                        <button
+                                            type="button"
+                                            onClick={shareWhatsApp}
+                                            className="px-4 py-2 rounded-xl bg-[#25D366] hover:bg-[#20ba5a] text-white font-bold text-xs flex items-center gap-1.5 shadow-xs cursor-pointer transition-colors"
+                                        >
+                                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.711 2.598 2.664-.698c.99.54 1.787.878 2.795.878 3.182 0 5.77-2.587 5.77-5.766.001-3.181-2.586-5.765-5.769-5.765zm0 10.368c-.901 0-1.636-.264-2.384-.71l-.17-.101-1.579.414.421-1.541-.111-.177c-.482-.767-.736-1.558-.735-2.486.001-2.534 2.062-4.595 4.597-4.595 2.534 0 4.596 2.061 4.596 4.595 0 2.534-2.062 4.596-4.596 4.596z"/>
+                                            </svg>
+                                            <span>Whatsapp</span>
+                                        </button>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* SECCIÓN EXCLUSIVA DE SUPERVISIÓN (Para Director o Empresa dueña) */}
+                        {(isDirector || isEmpresa) && postulantesVacante.length > 0 && (
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-xs space-y-4">
+                                <div className="flex items-center justify-between border-b border-theme-border/60 pb-3">
+                                    <h3 className="text-sm font-black text-theme-text uppercase tracking-wider flex items-center gap-2">
+                                        <UsersIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                                        <span>Postulantes Registrados ({postulantesVacante.length})</span>
+                                    </h3>
+                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                                        Supervisión
+                                    </span>
+                                </div>
+
+                                <div className="overflow-x-auto">
+                                    <table className="w-full text-left text-xs text-theme-text">
+                                        <thead className="border-b border-theme-border text-theme-text/60 uppercase text-[10px] font-bold">
+                                            <tr>
+                                                <th className="py-2.5 px-3">Estudiante</th>
+                                                <th className="py-2.5 px-3">Fecha</th>
+                                                <th className="py-2.5 px-3">Estado</th>
+                                                <th className="py-2.5 px-3">Acción</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody className="divide-y divide-theme-border/60">
+                                            {postulantesVacante.map((p) => (
+                                                <tr key={p.id}>
+                                                    <td className="py-3 px-3 font-bold">
+                                                        <Link
+                                                            href={route('estudiantes.perfil', p.estudiante?.id || 1)}
+                                                            className="hover:text-blue-600 hover:underline"
+                                                        >
+                                                            {p.estudiante?.user?.name || 'Estudiante'}
+                                                        </Link>
+                                                        <span className="block text-[10px] text-theme-text/60 font-normal">
+                                                            {p.estudiante?.carrera}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3 px-3 text-theme-text/60 font-mono text-[11px]">
+                                                        {formatFecha(p.created_at)}
+                                                    </td>
+                                                    <td className="py-3 px-3">
+                                                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300">
+                                                            {p.estado}
+                                                        </span>
+                                                    </td>
+                                                    <td className="py-3 px-3">
+                                                        <Link
+                                                            href={route('estudiantes.perfil', p.estudiante?.id || 1)}
+                                                            className="text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
+                                                        >
+                                                            Ver Perfil →
+                                                        </Link>
+                                                    </td>
                                                 </tr>
-                                            </thead>
-                                            <tbody className="divide-y divide-theme-border/60">
-                                                {postulantesVacante.map((p) => {
-                                                    const evalEmp = p.evaluacion_empresa;
-                                                    return (
-                                                        <tr key={p.id} className="hover:bg-theme-bg/50 transition-colors">
-                                                            <td className="py-3.5 px-3">
-                                                                <div className="flex items-center gap-2.5">
-                                                                    <div className="w-8 h-8 rounded-xl bg-blue-600 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                                                                        {p.estudiante?.user?.name ? p.estudiante.user.name.charAt(0) : 'E'}
-                                                                    </div>
-                                                                    <div>
-                                                                        <span className="font-extrabold text-theme-text block">
-                                                                            {p.estudiante?.user?.name || 'Estudiante'}
-                                                                        </span>
-                                                                        <span className="text-[11px] text-theme-text/60 block">
-                                                                            {p.estudiante?.carrera || 'Ingeniería'} • RU: {p.estudiante?.ru || '-'}
-                                                                        </span>
-                                                                    </div>
-                                                                </div>
-                                                            </td>
-                                                            <td className="py-3.5 px-3 text-theme-text/70 font-mono text-xs">
-                                                                {formatFecha(p.created_at)}
-                                                            </td>
-                                                            <td className="py-3.5 px-3 whitespace-nowrap">
-                                                                <span className={`inline-block px-2.5 py-1 rounded-full text-[10px] font-extrabold tracking-wide uppercase whitespace-nowrap ${
-                                                                    p.estado === 'CONTRATADO'
-                                                                        ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
-                                                                        : p.estado === 'ENTREVISTA'
-                                                                        ? 'bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300'
-                                                                        : p.estado === 'REVISION_CV' || p.estado === 'PRESELECCIONADO'
-                                                                        ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300'
-                                                                        : 'bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-300 border border-slate-300'
-                                                                }`}>
-                                                                    {p.estado === 'CONTRATADO' ? '✓ Contratado (Pasante)' : p.estado}
-                                                                </span>
-                                                            </td>
-                                                            <td className="py-3.5 px-3 min-w-[220px]">
-                                                                {p.estado === 'CONTRATADO' ? (
-                                                                    evalEmp ? (
-                                                                        <div className="space-y-1">
-                                                                            <div className="flex items-center gap-2">
-                                                                                <span className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-black text-[11px] whitespace-nowrap shrink-0">
-                                                                                    {evalEmp.calificacion_general} / 10
-                                                                                </span>
-                                                                                <span className="text-[11px] font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
-                                                                                    Evaluado por Tutor
-                                                                                </span>
-                                                                            </div>
-                                                                            {evalEmp.comentarios && (
-                                                                                <p className="text-[11px] text-theme-text/80 italic leading-relaxed">
-                                                                                    "{evalEmp.comentarios}"
-                                                                                </p>
-                                                                            )}
-                                                                        </div>
-                                                                    ) : (
-                                                                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap">
-                                                                            <ClockIcon className="w-3.5 h-3.5" />
-                                                                            <span>En pasantía (Informe pendiente)</span>
-                                                                        </span>
-                                                                    )
-                                                                ) : (
-                                                                    <span className="text-[11px] text-theme-text/50">
-                                                                        Proceso de selección
-                                                                    </span>
-                                                                )}
-                                                            </td>
-                                                        </tr>
-                                                    );
-                                                })}
-                                            </tbody>
-                                        </table>
-                                    </div>
-                                ) : (
-                                    <div className="p-8 text-center text-xs text-theme-text/60 rounded-2xl bg-theme-bg/60 border border-theme-border/60">
-                                        <UsersIcon className="w-8 h-8 mx-auto text-theme-text/30 mb-2" />
-                                        <p className="font-bold text-theme-text">No hay postulaciones registradas aún</p>
-                                        <p className="text-[11px] mt-0.5">
-                                            Cuando los estudiantes universitarios postulen a esta vacante, aparecerán listados aquí para la supervisión de Dirección.
-                                        </p>
-                                    </div>
-                                )}
+                                            ))}
+                                        </tbody>
+                                    </table>
+                                </div>
                             </div>
                         )}
                     </div>
 
-                    {/* COLUMNA LATERAL: ACCIONES SEGÚN ROL */}
+                    {/* ========================================================= */}
+                    {/* COLUMNA DERECHA (1/3): DESCRIPCIÓN, HABILIDADES Y EMPRESA */}
+                    {/* ========================================================= */}
                     <div className="space-y-6">
-                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5 sticky top-28">
-                            {isDirector ? (
-                                <div className="space-y-4">
-                                    <div className="flex items-center justify-between border-b border-theme-border/60 pb-3">
-                                        <div>
-                                            <h3 className="text-base font-black text-theme-text">Supervisión de Vacante</h3>
-                                            <p className="text-[11px] text-theme-text/60">Inspección de contenido y requisitos</p>
-                                        </div>
-                                        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-purple-100 text-purple-800 dark:bg-purple-900/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800 inline-flex items-center gap-1">
-                                            <AcademicCapIcon className="w-3 h-3" />
-                                            <span>Dirección</span>
-                                        </span>
-                                    </div>
+                        {/* TARJETA 1: DESCRIPCIÓN DEL EMPLEO (IMAGEN 1) */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-xs space-y-4">
+                            <h3 className="text-sm font-black text-theme-text uppercase tracking-wider">
+                                Descripción del empleo
+                            </h3>
 
-                                    <div className="p-3.5 rounded-2xl bg-purple-50/70 dark:bg-purple-950/30 border border-purple-200 dark:border-purple-900/50 space-y-2 text-xs">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-theme-text/60 font-semibold">Empresa:</span>
-                                            <strong className="text-theme-text">{oferta.empresa?.nombre_comercial}</strong>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-theme-text/60 font-semibold">Estado Actual:</span>
-                                            <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300">
-                                                {oferta.estado || 'PUBLICADA'}
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-theme-text/60 font-semibold">Modalidad:</span>
-                                            <span className="text-theme-text font-bold">{oferta.modalidad}</span>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-theme-text/60 font-semibold">Salario mensual:</span>
-                                            <span className="text-theme-text font-bold">
-                                                {oferta.salario_mensual ? `Bs. ${Number(oferta.salario_mensual).toLocaleString()}` : 'A convenir'}
-                                            </span>
-                                        </div>
-                                    </div>
-
-                                    <p className="text-[11px] text-theme-text/70 leading-relaxed">
-                                        ℹ️ Como <strong>Director de Carrera</strong>, estás en modo de supervisión. Las postulaciones están habilitadas exclusivamente para estudiantes universitarios.
-                                    </p>
-
-                                    <div className="space-y-2 pt-1">
-                                        <Link
-                                            href={route('dashboard', { tab: 'ofertas' })}
-                                            className="w-full py-3 px-4 rounded-2xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs text-center shadow-md hover:shadow-lg transition-all block"
-                                        >
-                                            ← Volver a Supervisión de Vacantes
-                                        </Link>
-                                        <a
-                                            href="#supervision-postulantes"
-                                            className="w-full py-2.5 px-4 rounded-2xl bg-theme-bg border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-bold text-xs text-center transition-all flex items-center justify-center gap-1.5"
-                                        >
-                                            <UsersIcon className="w-4 h-4 text-theme-text/70" />
-                                            <span>Ver Postulantes ({postulantesVacante.length}) ↓</span>
-                                        </a>
+                            <div className="space-y-3.5 text-xs">
+                                <div className="flex items-start gap-3">
+                                    <CalendarDaysIcon className="w-5 h-5 text-blue-600 dark:text-blue-400 shrink-0 mt-0.5" />
+                                    <div>
+                                        <span className="text-theme-text/60 block font-semibold">Fecha de publicación:</span>
+                                        <span className="font-bold text-theme-text">Publicado {tiempoTranscurrido(oferta.created_at)}</span>
                                     </div>
                                 </div>
-                            ) : isEmpresa ? (
-                                <div className="space-y-4">
-                                    <div className="flex items-center justify-between border-b border-theme-border/60 pb-3">
-                                        <div>
-                                            <h3 className="text-base font-black text-theme-text">Vista Empresarial</h3>
-                                            <p className="text-[11px] text-theme-text/60">Convocatoria laboral universitaria</p>
-                                        </div>
-                                        <span className="text-[10px] font-black px-2.5 py-1 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/40 dark:text-blue-300 inline-flex items-center gap-1">
-                                            <BuildingOfficeIcon className="w-3 h-3" />
-                                            <span>Empresa</span>
-                                        </span>
-                                    </div>
 
-                                    <p className="text-xs text-theme-text/70 leading-relaxed">
-                                        Esta es la vista pública que tienen los postulantes. Para revisar a tus candidatos y postulaciones activas, accede a tu panel.
-                                    </p>
+                                <div className="flex items-start gap-3">
+                                    <ClockIcon className="w-5 h-5 text-amber-500 shrink-0 mt-0.5" />
+                                    <div>
+                                        <span className="text-theme-text/60 block font-semibold">Fecha de caducidad:</span>
+                                        <span className="font-bold text-theme-text">{formatFecha(oferta.fecha_cierre, 'Vigente')}</span>
+                                    </div>
+                                </div>
 
-                                    <Link
-                                        href={route('dashboard')}
-                                        className="w-full py-3 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs text-center shadow-md hover:shadow-lg transition-all block"
-                                    >
-                                        Gestionar Candidatos en Mi Panel
-                                    </Link>
-                                </div>
-                            ) : yaPostulado ? (
-                                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 space-y-2">
-                                    <div className="flex items-center gap-2 font-black text-sm">
-                                        <CheckCircleIcon className="w-5 h-5 text-emerald-600 shrink-0" />
-                                        <span>¡Ya te postulaste a esta vacante!</span>
+                                <div className="flex items-start gap-3">
+                                    <MapPinIcon className="w-5 h-5 text-red-500 shrink-0 mt-0.5" />
+                                    <div>
+                                        <span className="text-theme-text/60 block font-semibold">Ubicación:</span>
+                                        <span className="font-bold text-theme-text">{oferta.ubicacion || 'Santa Cruz de la Sierra'}</span>
                                     </div>
-                                    <p className="text-xs">
-                                        Estado actual: <strong className="font-bold uppercase">{postulacionActual?.estado}</strong>
-                                    </p>
-                                    <Link
-                                        href={route('dashboard')}
-                                        className="inline-block mt-2 text-xs font-bold underline hover:text-emerald-800"
-                                    >
-                                        Ver seguimiento en tu panel →
-                                    </Link>
                                 </div>
-                            ) : isDirector ? (
-                                <div className="p-4 rounded-2xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800 text-blue-900 dark:text-blue-200 space-y-2">
-                                    <div className="flex items-center gap-2 font-black text-xs">
-                                        <ShieldCheckIcon className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                                        <span>Modo Supervisión Institucional</span>
-                                    </div>
-                                    <p className="text-[11px] leading-relaxed text-blue-800/80 dark:text-blue-300/80">
-                                        Estás inspeccionando esta convocatoria con perfil de Dirección de Carrera para auditoría y seguimiento académico.
-                                    </p>
-                                    <Link
-                                        href={route('dashboard', { tab: 'ofertas' })}
-                                        className="inline-block pt-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                                    >
-                                        ← Volver a Supervisión de Vacantes
-                                    </Link>
-                                </div>
-                            ) : isEmpresa ? (
-                                <div className="p-4 rounded-2xl bg-slate-50 dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 space-y-2">
-                                    <div className="flex items-center gap-2 font-black text-xs">
-                                        <BuildingOfficeIcon className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
-                                        <span>Vista Corporativa</span>
-                                    </div>
-                                    <p className="text-[11px] leading-relaxed text-slate-600 dark:text-slate-400">
-                                        Esta vacante se encuentra en el catálogo universitario. Gestiona tus ofertas y postulantes desde tu panel.
-                                    </p>
-                                    <Link
-                                        href={route('dashboard')}
-                                        className="inline-block pt-1 text-xs font-bold text-blue-600 dark:text-blue-400 hover:underline"
-                                    >
-                                        ← Volver al Panel de Empresa
-                                    </Link>
-                                </div>
-                            ) : (
-                                <div>
-                                    <h3 className="text-base font-black text-theme-text mb-4">¿Interesado en esta vacante?</h3>
-                                    {auth?.user ? (
-                                        <button
-                                            onClick={() => setShowModal(true)}
-                                            className="w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm shadow-lg hover:shadow-xl transition-all cursor-pointer"
-                                        >
-                                            Postularme Ahora
-                                        </button>
-                                    ) : (
-                                        <Link
-                                            href={route('login')}
-                                            className="block text-center w-full py-3.5 px-4 rounded-2xl bg-blue-600 hover:bg-blue-700 text-white font-black text-sm shadow-lg hover:shadow-xl transition-all"
-                                        >
-                                            Inicia Sesión para Postularte
-                                        </Link>
-                                    )}
-                                </div>
-                            )}
 
-                            <div className="pt-4 border-t border-theme-border/70 space-y-2 text-xs text-theme-text/70">
-                                <p className="flex items-center gap-1.5">
-                                    <CalendarDaysIcon className="w-4 h-4 text-theme-text/60" />
-                                    <span>Publicado: {formatFecha(oferta.created_at)}</span>
-                                </p>
-                                <p className="flex items-center gap-1.5">
-                                    <BuildingOfficeIcon className="w-4 h-4 text-theme-text/60" />
-                                    <span>Empresa verificada</span>
-                                </p>
-                                <p className="flex items-center gap-1.5">
-                                    <ShieldCheckIcon className="w-4 h-4 text-theme-text/60" />
-                                    <span>Postulación directa y confidencial</span>
-                                </p>
+                                <div className="flex items-start gap-3">
+                                    <UsersIcon className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
+                                    <div>
+                                        <span className="text-theme-text/60 block font-semibold">N.º de contrataciones / Vacantes:</span>
+                                        <span className="font-bold text-theme-text">{oferta.vacantes || 1} puesto(s)</span>
+                                    </div>
+                                </div>
+
+                                <div className="flex items-start gap-3 pt-1 border-t border-theme-border/60">
+                                    <div className="w-full flex items-center justify-between">
+                                        <span className="text-theme-text/60 font-semibold">Salario mensual:</span>
+                                        <strong className="text-theme-text font-black text-sm">
+                                            {oferta.salario > 0 ? `Bs. ${Number(oferta.salario).toLocaleString()}` : 'A convenir'}
+                                        </strong>
+                                    </div>
+                                </div>
                             </div>
+                        </div>
+
+                        {/* TARJETA 2: HABILIDADES (IMAGEN 1) */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-xs space-y-3.5">
+                            <h3 className="text-sm font-black text-theme-text uppercase tracking-wider">
+                                Habilidades
+                            </h3>
+
+                            <div className="space-y-2">
+                                {/* Habilidades blandas generales */}
+                                <div className="p-3 rounded-2xl bg-theme-bg border border-theme-border text-xs leading-relaxed text-theme-text/80 font-medium">
+                                    Pensamiento analítico ✓ Trabajo en equipo ✓ Proactividad ✓ Tolerancia a la presión ✓ Compromiso con la calidad
+                                </div>
+
+                                {/* Chips de habilidades técnicas requeridas */}
+                                {habilidades.length > 0 && (
+                                    <div className="flex flex-wrap gap-1.5 pt-1">
+                                        {habilidades.map((h) => (
+                                            <span
+                                                key={h.id}
+                                                className="px-2.5 py-1 rounded-xl bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-900/60 text-blue-700 dark:text-blue-300 text-xs font-bold"
+                                            >
+                                                {h.nombre}
+                                            </span>
+                                        ))}
+                                    </div>
+                                )}
+
+                                <div className="p-2.5 rounded-xl bg-theme-bg border border-theme-border text-[11px] text-theme-text/70">
+                                    - Herramientas de programación e IA (Recomendable)
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* ========================================================= */}
+                        {/* TARJETA 3: PERFIL DE LA EMPRESA (IMAGEN 2 - DERECHA ABAJO) */}
+                        {/* ========================================================= */}
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-xs space-y-4">
+                            {/* Logo + Nombre + Ver todas las vacantes */}
+                            <div className="flex items-center gap-3.5">
+                                <Link href={route('empresas.perfil', empresa.id || 1)}>
+                                    <img
+                                        src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                        alt={empresa.nombre_comercial}
+                                        className="w-12 h-12 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
+                                    />
+                                </Link>
+
+                                <div className="min-w-0 flex-1">
+                                    <h4 className="font-black text-sm text-theme-text truncate">
+                                        {empresa.nombre_comercial}
+                                    </h4>
+                                    <Link
+                                        href={route('ofertas', { q: empresa.nombre_comercial })}
+                                        className="text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline block truncate mt-0.5"
+                                    >
+                                        Ver todas las vacantes de {empresa.nombre_comercial} ({totalVacantesEmpresa})
+                                    </Link>
+                                </div>
+                            </div>
+
+                            {/* Botón + Seguir */}
+                            <button
+                                type="button"
+                                onClick={handleToggleSeguir}
+                                className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
+                                    isFollowing
+                                        ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                        : 'bg-teal-600 hover:bg-teal-700 text-white shadow-teal-500/20'
+                                }`}
+                            >
+                                <span>{isFollowing ? '✓ Siguiendo' : '+ Seguir'}</span>
+                            </button>
+
+                            {/* Datos de la Empresa (Industria, Correo, Redes) */}
+                            <div className="space-y-2.5 text-xs border-t border-theme-border/60 pt-3.5">
+                                <div className="flex items-center justify-between">
+                                    <span className="text-theme-text/60 font-semibold">Industria primaria:</span>
+                                    <span className="font-bold text-theme-text truncate max-w-[160px]">
+                                        {empresa.sector_industrial || 'Cuentas y finanzas'}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between">
+                                    <span className="text-theme-text/60 font-semibold">Correo electrónico:</span>
+                                    <span className="font-mono text-theme-text/80 truncate max-w-[160px]">
+                                        {empresa.user?.email ? `****@${empresa.user.email.split('@')[1] || 'empresa.com'}` : '****@empresa.com'}
+                                    </span>
+                                </div>
+
+                                <div className="flex items-center justify-between pt-1">
+                                    <span className="text-theme-text/60 font-semibold">Redes sociales:</span>
+                                    <div className="flex items-center gap-2 text-theme-text/70">
+                                        <span className="hover:text-blue-600 cursor-pointer text-sm" title="Facebook">📘</span>
+                                        <span className="hover:text-pink-600 cursor-pointer text-sm" title="Instagram">📷</span>
+                                        <span className="hover:text-blue-700 cursor-pointer text-sm" title="LinkedIn">💼</span>
+                                    </div>
+                                </div>
+                            </div>
+
+                            {/* Botón enlace a Sitio Web Oficial */}
+                            {empresa.sitio_web ? (
+                                <a
+                                    href={empresa.sitio_web.startsWith('http') ? empresa.sitio_web : `https://${empresa.sitio_web}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60 truncate"
+                                >
+                                    {empresa.sitio_web}
+                                </a>
+                            ) : (
+                                <Link
+                                    href={route('empresas.perfil', empresa.id || 1)}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60"
+                                >
+                                    Ver perfil institucional ↗
+                                </Link>
+                            )}
                         </div>
                     </div>
                 </div>
@@ -438,10 +645,11 @@ export default function DetalleOferta({
             {/* MODAL DE POSTULACIÓN */}
             {showModal && (
                 <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
-                    <div className="bg-theme-card border border-theme-border rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5">
+                    <div className="bg-theme-card border border-theme-border rounded-3xl max-w-lg w-full p-6 shadow-2xl space-y-5 animate-scale-up">
                         <div className="flex items-center justify-between">
                             <h3 className="text-lg font-black text-theme-text">Confirmar Postulación</h3>
                             <button
+                                type="button"
                                 onClick={() => setShowModal(false)}
                                 className="w-8 h-8 rounded-full hover:bg-black/5 dark:hover:bg-white/10 text-theme-text/70 flex items-center justify-center font-bold cursor-pointer"
                             >
@@ -458,44 +666,38 @@ export default function DetalleOferta({
                                     value={data.mensaje_presentacion}
                                     onChange={(e) => setData('mensaje_presentacion', e.target.value)}
                                     rows="3"
-                                    placeholder="Preséntate brevemente a los reclutadores..."
+                                    placeholder="Breve presentación de tus fortalezas para este puesto..."
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
-                                {errors.mensaje_presentacion && (
-                                    <span className="text-red-500 text-[11px]">{errors.mensaje_presentacion}</span>
-                                )}
                             </div>
 
                             <div>
                                 <label className="block text-xs font-bold text-theme-text mb-1">
-                                    Enlace a tu CV o Portafolio (Google Drive, LinkedIn o Web)
+                                    Enlace a tu Currículum Vitae (PDF o Drive)
                                 </label>
                                 <input
                                     type="url"
                                     value={data.cv_adjunto_url}
                                     onChange={(e) => setData('cv_adjunto_url', e.target.value)}
-                                    placeholder="https://drive.google.com/..."
+                                    placeholder="https://..."
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
-                                {errors.cv_adjunto_url && (
-                                    <span className="text-red-500 text-[11px]">{errors.cv_adjunto_url}</span>
-                                )}
                             </div>
 
                             <div className="flex items-center justify-end gap-2 pt-2">
                                 <button
                                     type="button"
                                     onClick={() => setShowModal(false)}
-                                    className="px-4 py-2 rounded-xl text-xs font-bold text-theme-text hover:bg-black/5 dark:hover:bg-white/10"
+                                    className="px-4 py-2.5 rounded-xl border border-theme-border font-bold text-xs text-theme-text hover:bg-black/5"
                                 >
                                     Cancelar
                                 </button>
                                 <button
                                     type="submit"
                                     disabled={processing}
-                                    className="px-5 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md disabled:opacity-50 cursor-pointer"
+                                    className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-md disabled:opacity-50 cursor-pointer"
                                 >
-                                    {processing ? 'Enviando...' : 'Enviar Postulación'}
+                                    {processing ? 'Enviando...' : 'Confirmar y Postularme'}
                                 </button>
                             </div>
                         </form>

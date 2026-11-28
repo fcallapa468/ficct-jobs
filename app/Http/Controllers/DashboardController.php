@@ -21,6 +21,7 @@ use App\Models\Mensaje;
 use App\Models\Pago;
 use App\Models\Habilidad;
 use App\Models\OfertaHabilidad;
+use App\Models\Comunicado;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 
@@ -214,6 +215,17 @@ class DashboardController extends Controller
         });
 
         // 8. Métricas de Conversión y Tráfico Focalizado (Empleos y Perfiles de Estudiantes)
+        // Mapa real de visitas por oferta desde ContadorVisitaWeb
+        $visitasPorOferta = ContadorVisitaWeb::where('pagina', 'like', 'ofertas/%')
+            ->orWhere('pagina', 'like', '%ofertas/%')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                if (preg_match('/ofertas\/(\d+)$/i', $item->pagina, $m)) {
+                    return [(int) $m[1] => (int) $item->visitas];
+                }
+                return [];
+            });
+
         $metricasEmpleos = Oferta::with(['empresa', 'area'])
             ->withCount('postulaciones')
             ->withCount(['postulaciones as contratados_count' => function ($q) {
@@ -221,14 +233,21 @@ class DashboardController extends Controller
             }])
             ->orderBy('created_at', 'desc')
             ->get()
-            ->map(function ($o) {
-                $visitasCount = BitacoraAcceso::where('accion', 'VER_OFERTA')
+            ->map(function ($o) use ($visitasPorOferta) {
+                $visitasCount = (int) $visitasPorOferta->get($o->id, 0);
+
+                // Contrastar con eventos VER_OFERTA en BitacoraAcceso
+                $bitacoraCount = BitacoraAcceso::where('accion', 'VER_OFERTA')
                     ->where('detalles', 'ilike', "%#{$o->id}%")
                     ->count();
 
-                if ($visitasCount === 0) {
-                    $cvw = ContadorVisitaWeb::where('pagina', 'ilike', "%/ofertas/{$o->id}%")->first();
-                    $visitasCount = $cvw ? (int) $cvw->visitas : max((int) $o->postulaciones_count * 3, 4);
+                if ($bitacoraCount > $visitasCount) {
+                    $visitasCount = $bitacoraCount;
+                }
+
+                // El número de visitas reales debe ser al menos el número de postulaciones ya realizadas
+                if ($visitasCount < (int) $o->postulaciones_count) {
+                    $visitasCount = (int) $o->postulaciones_count;
                 }
 
                 $vacTot = (int) ($o->vacantes ?: 1);
@@ -262,15 +281,32 @@ class DashboardController extends Controller
                 ];
             });
 
+        // Mapa de visitas de perfiles de estudiantes desde ContadorVisitaWeb
+        $visitasPorEstudiante = ContadorVisitaWeb::where('pagina', 'like', 'estudiantes/%')
+            ->orWhere('pagina', 'like', '%estudiantes/%')
+            ->get()
+            ->mapWithKeys(function ($item) {
+                if (preg_match('/estudiantes\/(\d+)$/i', $item->pagina, $m)) {
+                    return [(int) $m[1] => (int) $item->visitas];
+                }
+                return [];
+            });
+
         $metricasEstudiantes = Estudiante::with(['user', 'postulaciones'])
             ->get()
-            ->map(function ($est) {
-                $visitasCV = BitacoraAcceso::where('accion', 'VER_PERFIL_ESTUDIANTE')
+            ->map(function ($est) use ($visitasPorEstudiante) {
+                $visitasCV = (int) $visitasPorEstudiante->get($est->id, 0);
+
+                $bitacoraCV = BitacoraAcceso::where('accion', 'VER_PERFIL_ESTUDIANTE')
                     ->where('detalles', 'ilike', "%#{$est->id}%")
                     ->count();
 
-                if ($visitasCV === 0) {
-                    $visitasCV = max($est->postulaciones->count() * 4, 3);
+                if ($bitacoraCV > $visitasCV) {
+                    $visitasCV = $bitacoraCV;
+                }
+
+                if ($visitasCV < (int) $est->postulaciones->count()) {
+                    $visitasCV = (int) $est->postulaciones->count();
                 }
 
                 return [
@@ -320,6 +356,7 @@ class DashboardController extends Controller
             ],
             'pagosRecientes' => $pagosRecientes,
             'estudiantesSeguimiento' => $estudiantesSeguimiento,
+            'comunicados' => Comunicado::orderBy('orden', 'asc')->orderBy('id', 'desc')->get(),
             'isSecretaria' => $user->isSecretaria(),
             'initialTab' => $request->query('tab', 'resumen'),
         ]);
@@ -946,6 +983,7 @@ class DashboardController extends Controller
             'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
             'fecha_inicio_estimada' => ['nullable', 'date'],
             'video_url' => ['nullable', 'url', 'max:500'],
+            'carrera_destinada' => ['nullable', 'string', 'max:150'],
             'habilidades' => ['nullable', 'array'],
             'habilidades.*' => ['exists:habilidades,id'],
         ]);
@@ -963,6 +1001,7 @@ class DashboardController extends Controller
             'duracion_meses' => $validated['duracion_meses'] ?? 3,
             'fecha_inicio_estimada' => $validated['fecha_inicio_estimada'] ?? null,
             'video_url' => $validated['video_url'] ?? null,
+            'carrera_destinada' => $validated['carrera_destinada'] ?? 'Todas las Carreras FICCT',
             'fecha_publicacion' => now()->toDateString(),
             'fecha_cierre' => $validated['fecha_cierre'] ?: now()->addDays(30)->toDateString(),
             'estado' => $estadoInicial,
@@ -1159,5 +1198,128 @@ class DashboardController extends Controller
         BitacoraAcceso::registrar($user->id, 'ACTUALIZAR_EMPRESA', "Perfil de empresa {$empresa->nombre_comercial} actualizado");
 
         return back()->with('success', '¡El perfil institucional de la empresa ha sido actualizado con éxito!');
+    }
+
+    /**
+     * Subir y publicar un comunicado oficial / banner para la portada.
+     */
+    public function storeComunicado(Request $request)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isDirector() && !$user->isSecretaria())) {
+            abort(403, 'No autorizado para gestionar comunicados institucionales.');
+        }
+
+        $validated = $request->validate([
+            'titulo' => 'required|string|max:255',
+            'categoria' => 'nullable|string|max:100',
+            'carrera' => 'nullable|string|max:150',
+            'enlace_url' => 'nullable|string|max:1000',
+            'imagen_url' => 'nullable|string|max:1000',
+            'imagen' => 'nullable|image|max:10240',
+            'redirigir' => 'nullable',
+        ]);
+
+        $imageUrl = $validated['imagen_url'] ?? null;
+        if ($request->hasFile('imagen')) {
+            $file = $request->file('imagen');
+            $filename = 'banner_' . time() . '_' . uniqid() . '.' . $file->getClientOriginalExtension();
+            $path = $file->storeAs('comunicados', $filename, 'public');
+            $imageUrl = '/storage/' . $path;
+        }
+
+        if (empty($imageUrl)) {
+            return back()->with('error', 'Debes adjuntar un archivo de imagen o ingresar un enlace URL de imagen.');
+        }
+
+        $redirigir = filter_var($request->input('redirigir'), FILTER_VALIDATE_BOOLEAN);
+
+        $comunicado = Comunicado::create([
+            'titulo' => $validated['titulo'],
+            'imagen_url' => $imageUrl,
+            'enlace_url' => !empty($validated['enlace_url']) ? $validated['enlace_url'] : '/ofertas',
+            'categoria' => !empty($validated['categoria']) ? $validated['categoria'] : 'COMUNICADO OFICIAL',
+            'carrera' => !empty($validated['carrera']) ? $validated['carrera'] : 'Todas las Carreras FICCT',
+            'redirigir' => $redirigir,
+            'activo' => true,
+            'orden' => (Comunicado::max('orden') ?? 0) + 1,
+        ]);
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            'CREAR_COMUNICADO',
+            "Publicó comunicado/banner oficial ID {$comunicado->id}: {$comunicado->titulo}"
+        );
+
+        return back()->with('success', '¡El comunicado oficial ha sido publicado con éxito en la portada!');
+    }
+
+    /**
+     * Eliminar un comunicado institucional.
+     */
+    public function destroyComunicado(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isDirector() && !$user->isSecretaria())) {
+            abort(403, 'No autorizado.');
+        }
+
+        $comunicado = Comunicado::findOrFail($id);
+        $titulo = $comunicado->titulo;
+        $comunicado->delete();
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            'ELIMINAR_COMUNICADO',
+            "Eliminó comunicado oficial ID {$id}: {$titulo}"
+        );
+
+        return back()->with('success', 'Comunicado eliminado correctamente del carrusel.');
+    }
+
+    /**
+     * Alternar visibilidad de un comunicado (Activo / Oculto).
+     */
+    public function toggleActivoComunicado(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isDirector() && !$user->isSecretaria())) {
+            abort(403, 'No autorizado.');
+        }
+
+        $comunicado = Comunicado::findOrFail($id);
+        $comunicado->activo = !$comunicado->activo;
+        $comunicado->save();
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            'MODIFICAR_COMUNICADO',
+            "Cambió estado de visibilidad del comunicado ID {$id} a " . ($comunicado->activo ? 'ACTIVO' : 'OCULTO')
+        );
+
+        return back()->with('success', 'Visibilidad del comunicado actualizada.');
+    }
+
+    /**
+     * Alternar comportamiento de redirección al hacer clic.
+     */
+    public function toggleRedirigirComunicado(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isDirector() && !$user->isSecretaria())) {
+            abort(403, 'No autorizado.');
+        }
+
+        $comunicado = Comunicado::findOrFail($id);
+        $comunicado->redirigir = !$comunicado->redirigir;
+        $comunicado->save();
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            'MODIFICAR_COMUNICADO',
+            "Cambió redirección del comunicado ID {$id} a " . ($comunicado->redirigir ? 'HABILITADA' : 'DESHABILITADA')
+        );
+
+        return back()->with('success', 'Configuración de redirección actualizada.');
     }
 }

@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 import AudienceSwitcher from '../Components/AudienceSwitcher';
 import Dropdown from '../Components/Dropdown';
-import StudentAuthModal from '../Components/StudentAuthModal';
 import {
     BriefcaseIcon,
     AcademicCapIcon,
@@ -19,7 +18,6 @@ export default function AppLayout({ children }) {
     const { auth, flash, visitas_pagina, unread_messages_count } = usePage().props;
     const [isScrolled, setIsScrolled] = useState(false);
     const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-    const [isStudentModalOpen, setIsStudentModalOpen] = useState(false);
     const [searchQuery, setSearchQuery] = useState('');
 
     useEffect(() => {
@@ -79,15 +77,15 @@ export default function AppLayout({ children }) {
                     
                     {/* Logo & Marca */}
                     <div className="flex items-center gap-3 shrink-0">
-                        <Link href={route('home')} className="flex items-center gap-2.5 group">
-                            <div className="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
-                                <BriefcaseIcon className="w-5 h-5" />
-                            </div>
-                            <div className="flex flex-col">
-                                <span className="text-xl font-extrabold tracking-tight leading-none text-theme-text">
-                                    Bolsa de <span className="text-blue-600 dark:text-blue-400">Trabajos</span>
-                                </span>
-                            </div>
+                        <Link href={auth?.user ? route('dashboard') : route('home')} className="flex items-center gap-2.5 group">
+                            <img
+                                src="/images/logo/ficct.png"
+                                alt="Escudo FICCT UAGRM"
+                                className="w-10 h-10 object-contain shrink-0 group-hover:scale-105 transition-transform drop-shadow-xs"
+                            />
+                            <span className="text-2xl font-black tracking-tight leading-none text-theme-text">
+                                FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
+                            </span>
                         </Link>
                     </div>
 
@@ -98,15 +96,14 @@ export default function AppLayout({ children }) {
                         <div className="hidden sm:flex items-center gap-2 shrink-0">
                             {!auth?.user ? (
                                 <>
-                                    {/* Botón 1: Soy estudiante (Formal, sobrio, neutro con icono minimalista) */}
-                                    <button
-                                        type="button"
-                                        onClick={() => setIsStudentModalOpen(true)}
+                                    {/* Botón 1: Soy estudiante (Va directo al Login oficial) */}
+                                    <Link
+                                        href={route('login')}
                                         className="h-9 px-3.5 rounded-xl border border-theme-border bg-theme-card hover:bg-black/5 dark:hover:bg-white/5 text-theme-text text-xs font-semibold shadow-xs transition-all flex items-center gap-2 whitespace-nowrap cursor-pointer"
                                     >
                                         <AcademicCapIcon className="w-4 h-4 text-blue-600 dark:text-blue-400" />
                                         <span>Soy estudiante</span>
-                                    </button>
+                                    </Link>
 
                                     {/* Botón 2: Soy Empresa (Formal, azul corporativo consistente con el sitio) */}
                                     <Link
@@ -214,17 +211,14 @@ export default function AppLayout({ children }) {
                         <div className="pt-2 border-t border-theme-border flex flex-col gap-2">
                             {!auth?.user ? (
                                 <>
-                                    <button
-                                        type="button"
-                                        onClick={() => {
-                                            setIsMobileMenuOpen(false);
-                                            setIsStudentModalOpen(true);
-                                        }}
+                                    <Link
+                                        href={route('login')}
+                                        onClick={() => setIsMobileMenuOpen(false)}
                                         className="w-full text-center py-2.5 px-4 rounded-xl border border-theme-border bg-theme-card text-theme-text font-semibold text-xs shadow-xs flex items-center justify-center gap-2"
                                     >
                                         <AcademicCapIcon className="w-4 h-4 text-blue-600" />
                                         <span>Soy estudiante</span>
-                                    </button>
+                                    </Link>
                                     <Link
                                         href={route('empresas.bienvenida')}
                                         onClick={() => setIsMobileMenuOpen(false)}
@@ -248,12 +242,6 @@ export default function AppLayout({ children }) {
                 )}
             </nav>
 
-            {/* Modal de Autenticación de Estudiantes */}
-            <StudentAuthModal
-                isOpen={isStudentModalOpen}
-                onClose={() => setIsStudentModalOpen(false)}
-            />
-
             {/* CONTENIDO PRINCIPAL */}
             <main className="flex-grow pt-20">
                 {children}
@@ -269,13 +257,17 @@ export default function AppLayout({ children }) {
                         {/* Info */}
                         <div className="md:col-span-2">
                             <div className="flex items-center gap-2 mb-3">
-                                <div className="w-8 h-8 rounded-lg bg-blue-600 text-white flex items-center justify-center">
-                                    <BriefcaseIcon className="w-4 h-4" />
-                                </div>
-                                <h3 className="text-xl font-bold text-white">Bolsa de Trabajos</h3>
+                                <img
+                                    src="/images/logo/ficct.png"
+                                    alt="FICCT UAGRM"
+                                    className="w-9 h-9 object-contain drop-shadow-xs"
+                                />
+                                <h3 className="text-xl font-black text-white">
+                                    FICCT<span className="text-blue-400">Jobs</span>
+                                </h3>
                             </div>
                             <p className="text-sm text-gray-400 max-w-md leading-relaxed">
-                                Plataforma oficial de intermediación laboral para estudiantes, egresados y empresas empleadoras.
+                                Plataforma oficial de intermediación laboral para estudiantes, egresados y empresas empleadoras de las 4 carreras de la FICCT - UAGRM.
                             </p>
                         </div>
 
@@ -313,7 +305,7 @@ export default function AppLayout({ children }) {
 
                     {/* Créditos y Contador de Visitas Persistente en Footer */}
                     <div className="mt-8 pt-6 border-t border-gray-800 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-gray-400">
-                        <p>© {new Date().getFullYear()} INF-513 Tecnología Web • Grupo 04 SC</p>
+                        <p>© {new Date().getFullYear()} FICCTJobs • UAGRM - Grupo 04 SC</p>
                         
                         {/* Píldora del Contador de Visitas Persistente (Requisito 7) */}
                         <div

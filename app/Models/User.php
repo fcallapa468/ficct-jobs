@@ -91,6 +91,21 @@ class User extends Authenticatable
         return $this->hasMany(Mensaje::class, 'destinatario_id');
     }
 
+    public function favoritos()
+    {
+        return $this->hasMany(Favorito::class);
+    }
+
+    public function ofertasFavoritas()
+    {
+        return $this->belongsToMany(Oferta::class, 'favoritos', 'user_id', 'oferta_id')->withTimestamps();
+    }
+
+    public function empresasSeguidas()
+    {
+        return $this->belongsToMany(Empresa::class, 'empresa_seguidores', 'user_id', 'empresa_id')->withTimestamps();
+    }
+
     public function isDirector(): bool
     {
         return $this->rol_id === 1;

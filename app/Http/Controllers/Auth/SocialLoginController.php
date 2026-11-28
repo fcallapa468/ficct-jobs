@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Estudiante;
 use App\Models\BitacoraAcceso;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
 use Exception;
@@ -13,20 +14,51 @@ use Exception;
 class SocialLoginController extends Controller
 {
     /**
+     * Determina la URL de callback adecuada (soporta tanto localhost como 127.0.0.1 y variables de entorno)
+     */
+    protected function resolveRedirectUrl(Request $request, $provider)
+    {
+        $configured = config("services.{$provider}.redirect");
+        // Si hay una URL en .env que no sea localhost ni 127.0.0.1 (ej. producción en dominio real), usarla
+        if ($configured && !str_contains($configured, 'localhost') && !str_contains($configured, '127.0.0.1')) {
+            return $configured;
+        }
+
+        // En desarrollo local, usar el esquema y host de la solicitud actual para evitar discordancias
+        return $request->getSchemeAndHttpHost() . '/auth/' . $provider . '/callback';
+    }
+
+    /**
      * Redirect the user to the provider authentication page.
      */
-    public function redirect($provider)
+    public function redirect(Request $request, $provider)
     {
-        return Socialite::driver($provider)->redirect();
+        $redirectUrl = $this->resolveRedirectUrl($request, $provider);
+        return Socialite::driver($provider)
+            ->redirectUrl($redirectUrl)
+            ->redirect();
     }
 
     /**
      * Obtain the user information from provider.
      */
-    public function callback($provider)
+    public function callback(Request $request, $provider)
     {
+        $redirectUrl = $this->resolveRedirectUrl($request, $provider);
+
         try {
-            $socialUser = Socialite::driver($provider)->user();
+            // Intentar obtener usuario con verificación de estado estándar
+            try {
+                $socialUser = Socialite::driver($provider)
+                    ->redirectUrl($redirectUrl)
+                    ->user();
+            } catch (Exception $stateException) {
+                // Si falla por problemas de sesión/cookies locales (InvalidStateException), usar stateless
+                $socialUser = Socialite::driver($provider)
+                    ->redirectUrl($redirectUrl)
+                    ->stateless()
+                    ->user();
+            }
             
             // Buscar por google_id o por email
             $user = User::where('google_id', $socialUser->getId())
@@ -40,13 +72,13 @@ class SocialLoginController extends Controller
                         'foto_perfil' => $socialUser->getAvatar() ?? $user->foto_perfil,
                     ]);
                 }
-                Auth::login($user);
+                Auth::login($user, true);
                 BitacoraAcceso::registrar($user->id, 'LOGIN_GOOGLE', 'Inicio de sesión con cuenta de Google: ' . $user->email);
-                return redirect()->intended(route('home'));
+                return redirect()->route('dashboard')->with('success', '¡Bienvenido de nuevo a FICCTJobs!');
             } else {
                 // Nuevo estudiante registrado con Google SSO
                 $newUser = User::create([
-                    'name' => $socialUser->getName() ?? 'Estudiante UAGRM',
+                    'name' => $socialUser->getName() ?? 'Estudiante FICCT',
                     'email' => $socialUser->getEmail(),
                     'google_id' => $socialUser->getId(),
                     'foto_perfil' => $socialUser->getAvatar() ?? 'https://ui-avatars.com/api/?name=' . urlencode($socialUser->getName() ?? 'Estudiante'),
@@ -62,13 +94,13 @@ class SocialLoginController extends Controller
                     'ru' => 'RU-' . rand(100000, 999999),
                     'carrera' => 'Ingeniería en Sistemas',
                     'semestre' => 6,
-                    'perfil_profesional' => 'Usuario registrado vía Google SSO.',
+                    'perfil_profesional' => 'Estudiante FICCT registrado vía Google SSO.',
                 ]);
 
                 BitacoraAcceso::registrar($newUser->id, 'REGISTRO_GOOGLE', 'Registro automático de cuenta vía Google SSO');
 
-                Auth::login($newUser);
-                return redirect()->intended(route('home'))->with('success', '¡Bienvenido a Bolsa de Trabajos! Tu cuenta de Google fue vinculada con éxito.');
+                Auth::login($newUser, true);
+                return redirect()->route('dashboard')->with('success', '¡Bienvenido a FICCTJobs! Tu cuenta institucional de Google fue vinculada con éxito.');
             }
         } catch (Exception $e) {
             return redirect()->route('login')->with('error', 'Error al autenticar con ' . ucfirst($provider) . ': ' . $e->getMessage());

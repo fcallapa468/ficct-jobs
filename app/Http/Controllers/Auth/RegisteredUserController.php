@@ -109,7 +109,7 @@ class RegisteredUserController extends Controller
 
         Auth::login($user);
 
-        $destino = $rolId === 4 ? route('dashboard') : route('home');
+        $destino = route('dashboard');
         return redirect($destino)->with('success', '¡Cuenta creada con éxito! Bienvenido a tu espacio de gestión.');
     }
 }
