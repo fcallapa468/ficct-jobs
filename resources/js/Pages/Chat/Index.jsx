@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
@@ -60,6 +60,7 @@ export default function ChatIndex({
     const [searchChat, setSearchChat] = useState('');
     const [nuevoMensaje, setNuevoMensaje] = useState('');
     const [enviandoMensaje, setEnviandoMensaje] = useState(false);
+    const [togglingBloqueo, setTogglingBloqueo] = useState(false);
     const messagesEndRef = useRef(null);
     const messagesContainerRef = useRef(null);
 
@@ -90,6 +91,21 @@ export default function ChatIndex({
         return mensajesPorPostulacion[selectedPostulacionId] || [];
     }, [selectedPostulacionId, mensajesPorPostulacion]);
 
+    const hasEmpresaInteractuado = useMemo(() => {
+        if (!activeMensajes || activeMensajes.length === 0) return false;
+        const empresaUserId = activePostulacion?.oferta?.empresa?.user_id;
+        return activeMensajes.some(
+            (m) =>
+                (empresaUserId && m.remitente_id === empresaUserId) ||
+                (m.remitente_id !== user?.id && m.remitente?.rol_id !== 3 && m.remitente?.rol_nombre !== 'ESTUDIANTE')
+        );
+    }, [activeMensajes, activePostulacion, user]);
+
+    const isChatBloqueado = useMemo(() => {
+        if (!activePostulacion) return false;
+        return Boolean(activePostulacion.chat_bloqueado);
+    }, [activePostulacion]);
+
     const filteredConversaciones = useMemo(() => {
         if (!conversaciones) return [];
         if (!searchChat.trim()) return conversaciones;
@@ -107,6 +123,35 @@ export default function ChatIndex({
         const url = new URL(window.location.href);
         url.searchParams.set('c', id);
         window.history.replaceState({}, '', url.toString());
+    };
+
+    const handleToggleBloqueo = (postulacionId) => {
+        if (!postulacionId || togglingBloqueo) return;
+        setTogglingBloqueo(true);
+        router.post(
+            route('chat.toggle-bloqueo', postulacionId),
+            {},
+            {
+                preserveScroll: true,
+                onFinish: () => setTogglingBloqueo(false),
+                onSuccess: () => {
+                    Swal.fire({
+                        icon: 'success',
+                        title: 'Permisos Actualizados',
+                        text: 'Se actualizaron los permisos de respuesta del postulante.',
+                        timer: 1600,
+                        showConfirmButton: false,
+                    });
+                },
+                onError: (err) => {
+                    Swal.fire({
+                        icon: 'error',
+                        title: 'Error',
+                        text: Object.values(err)[0] || 'No se pudo actualizar el permiso del chat.',
+                    });
+                },
+            }
+        );
     };
 
     const handleEnviarMensaje = (e) => {
@@ -347,7 +392,7 @@ export default function ChatIndex({
                     : 'Coordinación en tiempo real con postulantes y empresas'
             }
         >
-            <Head title="Mensajes y Entrevistas - FICCTJobs" />
+            <Head title="Mensajes y Entrevistas - FICCT-JOBS" />
 
             <div className="max-w-6xl mx-auto space-y-6">
 
@@ -938,9 +983,14 @@ export default function ChatIndex({
                                                                     <h4 className="text-xs font-black text-theme-text truncate">
                                                                         {c.estudiante?.user?.name || 'Candidato'}
                                                                     </h4>
-                                                                    <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${etapaInfo.color}`}>
-                                                                        {c.estado}
-                                                                    </span>
+                                                                    <div className="flex items-center gap-1 shrink-0">
+                                                                        {c.chat_bloqueado && (
+                                                                            <span title="Respuestas del postulante bloqueadas" className="text-[10px]">🔒</span>
+                                                                        )}
+                                                                        <span className={`text-[9px] font-bold px-1.5 py-0.5 rounded-md shrink-0 ${etapaInfo.color}`}>
+                                                                            {c.estado}
+                                                                        </span>
+                                                                    </div>
                                                                 </div>
                                                                 <p className="text-[11px] font-semibold text-theme-text/70 truncate">
                                                                     {c.oferta?.titulo}
@@ -984,6 +1034,28 @@ export default function ChatIndex({
                                                         </div>
 
                                                         <div className="flex items-center gap-2">
+                                                            {/* Botón para bloquear/permitir respuestas del postulante */}
+                                                            <button
+                                                                type="button"
+                                                                onClick={() => handleToggleBloqueo(activePostulacion.id)}
+                                                                disabled={togglingBloqueo}
+                                                                className={`px-3 py-1.5 rounded-xl font-bold text-xs flex items-center gap-1.5 shadow-xs transition-all cursor-pointer ${
+                                                                    activePostulacion.chat_bloqueado
+                                                                        ? 'bg-amber-100 text-amber-900 hover:bg-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900 border border-amber-300 dark:border-amber-700'
+                                                                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 border border-theme-border'
+                                                                }`}
+                                                                title={
+                                                                    activePostulacion.chat_bloqueado
+                                                                        ? 'Permitir que el postulante pueda responder en este chat'
+                                                                        : 'Quitar permiso al postulante para enviar mensajes'
+                                                                }
+                                                            >
+                                                                <span>
+                                                                    {activePostulacion.chat_bloqueado
+                                                                        ? '🔓 Permitir Respuestas'
+                                                                        : '🔒 Bloquear Respuestas'}
+                                                                </span>
+                                                            </button>
                                                             <button
                                                                 type="button"
                                                                 onClick={handleGenerarMeet}
@@ -1066,6 +1138,16 @@ export default function ChatIndex({
                                                         )}
                                                         <div ref={messagesEndRef} />
                                                     </div>
+
+                                                    {/* AVISO DE RESPUESTAS BLOQUEADAS PARA LA EMPRESA */}
+                                                    {activePostulacion.chat_bloqueado && (
+                                                        <div className="px-4 py-2 bg-amber-50 dark:bg-amber-950/40 border-t border-amber-200/80 dark:border-amber-900/40 text-[11px] font-semibold text-amber-900 dark:text-amber-300 flex items-center justify-between shrink-0">
+                                                            <span className="flex items-center gap-1.5">
+                                                                <span>🔒 Respuestas del postulante deshabilitadas</span>
+                                                            </span>
+                                                            <span className="text-[10px] opacity-75">Solo la empresa puede enviar comunicados</span>
+                                                        </div>
+                                                    )}
 
                                                     {/* CAJA DE ENVIAR MENSAJE */}
                                                     <form onSubmit={handleEnviarMensaje} className="p-3 bg-theme-card border-t border-theme-border flex items-center gap-2 shrink-0">
@@ -1182,9 +1264,14 @@ export default function ChatIndex({
                                                             <h4 className="text-xs font-black text-theme-text truncate">
                                                                 {c.oferta?.titulo}
                                                             </h4>
-                                                            <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300 shrink-0">
-                                                                {c.estado}
-                                                            </span>
+                                                            <div className="flex items-center gap-1 shrink-0">
+                                                                {c.chat_bloqueado && (
+                                                                    <span title="Chat cerrado para respuestas" className="text-[10px]">🔒</span>
+                                                                )}
+                                                                <span className="text-[9px] font-bold px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                                                    {c.estado}
+                                                                </span>
+                                                            </div>
                                                         </div>
                                                         <p className="text-[11px] font-semibold text-theme-text/70 truncate">
                                                             {c.oferta?.empresa?.nombre_comercial}
@@ -1228,9 +1315,16 @@ export default function ChatIndex({
                                                     </div>
                                                 </div>
 
-                                                <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
-                                                    {activePostulacion.estado}
-                                                </span>
+                                                <div className="flex items-center gap-2">
+                                                    {isChatBloqueado && (
+                                                        <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300 border border-red-200 dark:border-red-800 flex items-center gap-1">
+                                                            <span>🔒 Respuestas cerradas</span>
+                                                        </span>
+                                                    )}
+                                                    <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-800 dark:bg-blue-900/50 dark:text-blue-300">
+                                                        {activePostulacion.estado}
+                                                    </span>
+                                                </div>
                                             </div>
 
                                             {/* LISTA DE MENSAJES (SCROLLABLE) */}
@@ -1290,34 +1384,75 @@ export default function ChatIndex({
                                                     <div className="h-full flex flex-col items-center justify-center text-center text-theme-text/50 p-6 space-y-2">
                                                         <ChatBubbleIcon className="w-8 h-8 text-theme-text/30" />
                                                         <p className="text-xs font-semibold">
-                                                            No hay mensajes aún en esta conversación.
+                                                            {isChatBloqueado
+                                                                ? 'Proceso concluido'
+                                                                : !hasEmpresaInteractuado
+                                                                ? 'En espera del contacto de la empresa'
+                                                                : 'No hay mensajes en esta conversación.'}
                                                         </p>
-                                                        <p className="text-[11px] text-theme-text/40">
-                                                            Envía un mensaje para iniciar la conversación con la empresa.
+                                                        <p className="text-[11px] text-theme-text/40 max-w-sm">
+                                                            {isChatBloqueado
+                                                                ? 'La postulación ha concluido y el canal de comunicación se encuentra cerrado.'
+                                                                : !hasEmpresaInteractuado
+                                                                ? `La empresa ${activePostulacion.oferta?.empresa?.nombre_comercial || ''} revisará tu postulación y se pondrá en contacto contigo si tu perfil es seleccionado.`
+                                                                : 'Envía un mensaje para responder a la empresa.'}
                                                         </p>
                                                     </div>
                                                 )}
                                                 <div ref={messagesEndRef} />
                                             </div>
 
-                                            {/* CAJA DE ENVIAR MENSAJE */}
-                                            <form onSubmit={handleEnviarMensaje} className="p-3 bg-theme-card border-t border-theme-border flex items-center gap-2 shrink-0">
-                                                <input
-                                                    type="text"
-                                                    value={nuevoMensaje}
-                                                    onChange={(e) => setNuevoMensaje(e.target.value)}
-                                                    placeholder="Escribe tu mensaje aquí..."
-                                                    disabled={enviandoMensaje}
-                                                    className="flex-1 px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none focus:ring-2 focus:ring-blue-500"
-                                                />
-                                                <button
-                                                    type="submit"
-                                                    disabled={enviandoMensaje || !nuevoMensaje.trim()}
-                                                    className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
-                                                >
-                                                    <span>{enviandoMensaje ? 'Enviando...' : 'Enviar'}</span>
-                                                </button>
-                                            </form>
+                                            {/* CAJA DE ENVIAR MENSAJE O AVISO DE BLOQUEO / ESPERA */}
+                                            {isChatBloqueado ? (
+                                                <div className="p-4 bg-slate-100 dark:bg-slate-900/60 border-t border-theme-border flex items-center gap-3 shrink-0">
+                                                    <div className="w-9 h-9 rounded-xl bg-red-100 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                                                        <XMarkIcon className="w-5 h-5" />
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 flex items-center gap-1.5">
+                                                            <span>Conversación Concluida</span>
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-red-100 text-red-700 dark:bg-red-900/50 dark:text-red-300">
+                                                                Solo lectura
+                                                            </span>
+                                                        </h4>
+                                                        <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                                                            La empresa ha concluido la etapa de comunicación o finalizado este proceso de postulación. No es posible enviar más respuestas.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ) : !hasEmpresaInteractuado ? (
+                                                <div className="p-4 bg-amber-50 dark:bg-amber-950/30 border-t border-amber-200 dark:border-amber-900/50 flex items-center gap-3 shrink-0">
+                                                    <div className="w-9 h-9 rounded-xl bg-amber-100 dark:bg-amber-900/50 text-amber-700 dark:text-amber-300 flex items-center justify-center shrink-0">
+                                                        <ClockIcon className="w-5 h-5" />
+                                                    </div>
+                                                    <div className="flex-1">
+                                                        <h4 className="text-xs font-black text-amber-900 dark:text-amber-200">
+                                                            En espera de contacto de la empresa
+                                                        </h4>
+                                                        <p className="text-[11px] text-amber-800/80 dark:text-amber-300/80">
+                                                            Para mantener un proceso ordenado, podrás responder en este chat una vez que {activePostulacion.oferta?.empresa?.nombre_comercial || 'la empresa'} inicie la conversación contigo o te convoque a entrevista.
+                                                        </p>
+                                                    </div>
+                                                </div>
+                                            ) : (
+                                                <form onSubmit={handleEnviarMensaje} className="p-3 bg-theme-card border-t border-theme-border flex items-center gap-2 shrink-0">
+                                                    <input
+                                                        type="text"
+                                                        value={nuevoMensaje}
+                                                        onChange={(e) => setNuevoMensaje(e.target.value)}
+                                                        placeholder="Escribe tu mensaje aquí..."
+                                                        disabled={enviandoMensaje}
+                                                        className="flex-1 px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none focus:ring-2 focus:ring-blue-500"
+                                                    />
+                                                    <button
+                                                        type="submit"
+                                                        disabled={enviandoMensaje || !nuevoMensaje.trim()}
+                                                        className="px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs transition-all disabled:opacity-50 cursor-pointer flex items-center gap-1.5"
+                                                    >
+                                                        <span>{enviandoMensaje ? 'Enviando...' : 'Enviar'}</span>
+                                                    </button>
+                                                </form>
+                                            )}
                                         </>
                                     ) : (
                                         <div className="h-full flex flex-col items-center justify-center text-center text-theme-text/50 p-8 space-y-2">

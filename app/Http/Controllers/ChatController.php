@@ -152,7 +152,9 @@ class ChatController extends Controller
                             'registro_universitario' => $p->estudiante->ru,
                             'carrera' => $p->estudiante->carrera,
                             'semestre' => $p->estudiante->semestre,
-                            'cv_url' => $p->cv_adjunto_url ?: $p->estudiante->cv_url,
+                            'cv_url' => ($p->estudiante->cv_estado === 'APROBADO') ? route('dashboard.postulaciones.cv', $p->id) : null,
+                            'cv_aprobado' => ($p->estudiante->cv_estado === 'APROBADO'),
+                            'cv_estado' => $p->estudiante->cv_estado ?: ($p->estudiante->cv_url ? 'PENDIENTE' : 'SIN_CV'),
                             'estado' => $p->estado,
                             'fecha_postulacion' => $p->fecha_postulacion,
                             'fecha_inicio_pasantia' => $p->fecha_inicio_pasantia,
@@ -378,6 +380,33 @@ class ChatController extends Controller
     }
 
     /**
+     * Alternar bloqueo de respuestas en el chat para el postulante.
+     */
+    public function toggleBloqueo(Request $request, $postulacionId)
+    {
+        $user = $request->user();
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
+
+        $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
+        $isSupervision = $user->isDirector() || $user->isSecretaria();
+
+        if (!$isEmpresa && !$isSupervision) {
+            abort(403, 'Solo la empresa reclutadora o la Dirección pueden modificar los permisos de este chat.');
+        }
+
+        $nuevoEstado = !$postulacion->chat_bloqueado;
+        $postulacion->update(['chat_bloqueado' => $nuevoEstado]);
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            $nuevoEstado ? 'CHAT_BLOQUEADO' : 'CHAT_DESBLOQUEADO',
+            "Permisos de respuesta del postulante {$postulacion->estudiante->user->name} para la vacante '{$postulacion->oferta->titulo}': " . ($nuevoEstado ? 'BLOQUEADO' : 'HABILITADO')
+        );
+
+        return back()->with('success', $nuevoEstado ? 'Canal de respuestas cerrado para el postulante.' : 'Canal de respuestas habilitado para el postulante.');
+    }
+
+    /**
      * Enviar un mensaje de texto.
      */
     public function store(Request $request, $postulacionId)
@@ -391,6 +420,28 @@ class ChatController extends Controller
         // Aislamiento estricto: Solo el candidato y la empresa pueden chatear en este hilo
         if (!$isEstudiante && !$isEmpresa) {
             abort(403, 'Solo el postulante y la empresa reclutadora pueden enviar mensajes en este chat de postulación.');
+        }
+
+        // Reglas específicas de comunicación para el Estudiante
+        if ($isEstudiante) {
+            // 1. El estudiante no puede enviar mensajes hasta que la empresa interactúe con él
+            $empresaUserId = $postulacion->oferta->empresa->user_id;
+            $empresaInteractuo = Mensaje::where('postulacion_id', $postulacion->id)
+                ->where('remitente_id', $empresaUserId)
+                ->exists();
+
+            if (!$empresaInteractuo) {
+                return back()->withErrors([
+                    'mensaje' => 'No puedes enviar mensajes hasta que la empresa inicie el contacto contigo.',
+                ]);
+            }
+
+            // 2. La empresa puede quitarle el permiso de responder, o cuando el proceso concluye
+            if ($postulacion->chat_bloqueado) {
+                return back()->withErrors([
+                    'mensaje' => 'La empresa ha finalizado la recepción de respuestas para esta postulación.',
+                ]);
+            }
         }
 
         $request->validate([

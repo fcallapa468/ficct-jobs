@@ -170,6 +170,10 @@ class DashboardController extends Controller
                 'carrera' => $est->carrera,
                 'semestre' => $est->semestre,
                 'cv_url' => $est->cv_url,
+                'cv_estado' => $est->cv_estado ?: ($est->cv_url ? 'PENDIENTE' : 'SIN_CV'),
+                'cv_observaciones' => $est->cv_observaciones,
+                'cv_validado_por' => $est->validador?->name,
+                'cv_validado_at' => $est->cv_validado_at ? \Carbon\Carbon::parse($est->cv_validado_at)->format('d/m/Y H:i') : null,
                 'perfil_profesional' => $est->perfil_profesional,
                 'formacion_academica' => $est->formacion_academica,
                 'experiencia_laboral' => $est->experiencia_laboral,
@@ -317,11 +321,46 @@ class DashboardController extends Controller
                     'semestre' => $est->semestre,
                     'foto_perfil' => $est->user->avatar_url,
                     'cv_url' => $est->cv_url,
+                    'cv_estado' => $est->cv_estado ?: ($est->cv_url ? 'PENDIENTE' : 'SIN_CV'),
+                    'cv_observaciones' => $est->cv_observaciones,
+                    'cv_validado_por' => $est->validador?->name,
+                    'cv_validado_at' => $est->cv_validado_at ? \Carbon\Carbon::parse($est->cv_validado_at)->format('d/m/Y H:i') : null,
                     'visitas_cv' => $visitasCV,
                     'postulaciones_count' => $est->postulaciones->count(),
                     'tiene_pasantia' => $est->postulaciones->contains('estado', 'CONTRATADO'),
                 ];
             });
+
+        $rankingEmpresas = Empresa::with(['evaluaciones' => fn($q) => $q->where('tipo_evaluacion', 'PASANTE_A_EMPRESA')])
+            ->get()
+            ->map(function ($emp) {
+                $evals = $emp->evaluaciones;
+                $total = $evals->count();
+                $promedio = $total > 0 ? round($evals->avg('calificacion_general'), 1) : null;
+                $recomendadas = $evals->where('recomendaria', true)->count();
+                $tasaRecom = $total > 0 ? round(($recomendadas / $total) * 100) : 0;
+                return [
+                    'id' => $emp->id,
+                    'nombre_comercial' => $emp->nombre_comercial,
+                    'razon_social' => $emp->razon_social,
+                    'logo_url' => $emp->logo_url,
+                    'sector_industrial' => $emp->sector_industrial,
+                    'total_evaluaciones' => $total,
+                    'promedio_calificacion' => $promedio,
+                    'tasa_recomendacion' => $tasaRecom,
+                    'evaluaciones' => $evals->map(fn($e) => [
+                        'id' => $e->id,
+                        'calificacion_general' => $e->calificacion_general,
+                        'criterios' => $e->criterios,
+                        'comentarios' => $e->comentarios,
+                        'recomendaria' => $e->recomendaria,
+                        'fecha_evaluacion' => $e->fecha_evaluacion ? \Carbon\Carbon::parse($e->fecha_evaluacion)->format('d/m/Y') : null,
+                        'carrera' => $e->estudiante?->carrera ?? 'Ingeniería en Sistemas',
+                    ])->values(),
+                ];
+            })
+            ->sortByDesc(fn($e) => $e['promedio_calificacion'] ?? 0)
+            ->values();
 
         return Inertia::render('Dashboard/Admin', [
             'metricas' => [
@@ -356,6 +395,7 @@ class DashboardController extends Controller
             ],
             'pagosRecientes' => $pagosRecientes,
             'estudiantesSeguimiento' => $estudiantesSeguimiento,
+            'rankingEmpresas' => $rankingEmpresas,
             'comunicados' => Comunicado::orderBy('orden', 'asc')->orderBy('id', 'desc')->get(),
             'isSecretaria' => $user->isSecretaria(),
             'initialTab' => $request->query('tab', 'resumen'),
@@ -391,7 +431,7 @@ class DashboardController extends Controller
             ->first();
 
         // Mis ofertas publicadas
-        $misOfertas = Oferta::with(['area', 'postulaciones'])
+        $misOfertas = Oferta::with(['area', 'postulaciones', 'habilidades'])
             ->where('empresa_id', $empresa->id)
             ->orderBy('created_at', 'desc')
             ->get();
@@ -403,7 +443,25 @@ class DashboardController extends Controller
             })
             ->orderBy('created_at', 'desc')
             ->limit(25)
-            ->get();
+            ->get()
+            ->map(function ($p) {
+                $est = $p->estudiante;
+                $cvAprobado = $est && $est->cv_estado === 'APROBADO';
+
+                $p->cv_aprobado = $cvAprobado;
+                $p->cv_estado = $est ? ($est->cv_estado ?: ($est->cv_url ? 'PENDIENTE' : 'SIN_CV')) : 'SIN_CV';
+
+                // Si NO está aprobado por Dirección/Secretaría, la empresa NUNCA recibe el enlace al PDF
+                if (!$cvAprobado) {
+                    $p->cv_adjunto_url = null;
+                    if ($p->estudiante) {
+                        $p->estudiante->cv_url = null;
+                    }
+                } else {
+                    $p->cv_adjunto_url = route('dashboard.postulaciones.cv', $p->id);
+                }
+                return $p;
+            });
 
         // Pagos e historial de transacciones de esta empresa
         $pagosRecientes = Pago::with(['suscripcion.plan'])
@@ -466,7 +524,7 @@ class DashboardController extends Controller
                 'semestre' => 6,
             ]);
         }
-        $estudiante->load(['habilidades', 'user']);
+        $estudiante->load(['habilidades', 'user', 'validador']);
 
         // Mis postulaciones (Carga la evaluación privada dada por el estudiante, PERO NUNCA la evaluación de la empresa hacia el estudiante)
         $misPostulaciones = Postulacion::with(['oferta.empresa', 'seguimientos', 'entrevistas', 'evaluacionEstudiante'])
@@ -500,6 +558,53 @@ class DashboardController extends Controller
         $habilidadesDisponibles = Habilidad::orderBy('nombre')->get();
         $initialTab = $request->query('tab', 'tablero');
 
+        // Reels de Vacantes (Stories 9:16)
+        $reels = \App\Models\ReelOferta::with(['empresa', 'oferta'])->where('activo', true)->orderBy('id', 'desc')->get();
+
+        // Evaluaciones confidenciales Estudiantes -> Empresas
+        $evaluacionesEmpresas = EvaluacionPasantia::with(['empresa', 'estudiante.user', 'postulacion.oferta'])
+            ->where('tipo_evaluacion', 'PASANTE_A_EMPRESA')
+            ->orderBy('fecha_evaluacion', 'desc')
+            ->get();
+
+        // Ranking agrupado por empresa
+        $rankingEmpresas = Empresa::with(['evaluaciones' => fn($q) => $q->where('tipo_evaluacion', 'PASANTE_A_EMPRESA')])
+            ->get()
+            ->map(function ($emp) {
+                $evals = $emp->evaluaciones;
+                $total = $evals->count();
+                $promedio = $total > 0 ? round($evals->avg('calificacion_general'), 1) : null;
+                $recomendadas = $evals->where('recomendaria', true)->count();
+                $tasaRecom = $total > 0 ? round(($recomendadas / $total) * 100) : 0;
+                return [
+                    'id' => $emp->id,
+                    'nombre_comercial' => $emp->nombre_comercial,
+                    'razon_social' => $emp->razon_social,
+                    'logo_url' => $emp->logo_url,
+                    'sector_industrial' => $emp->sector_industrial,
+                    'total_evaluaciones' => $total,
+                    'promedio_calificacion' => $promedio,
+                    'tasa_recomendacion' => $tasaRecom,
+                    'evaluaciones' => $evals->map(fn($e) => [
+                        'id' => $e->id,
+                        'calificacion_general' => $e->calificacion_general,
+                        'criterios' => $e->criterios,
+                        'comentarios' => $e->comentarios,
+                        'recomendaria' => $e->recomendaria,
+                        'fecha_evaluacion' => $e->fecha_evaluacion ? \Carbon\Carbon::parse($e->fecha_evaluacion)->format('d/m/Y') : null,
+                        'carrera' => $e->estudiante?->carrera ?? 'Ingeniería en Sistemas',
+                    ])->values(),
+                ];
+            })
+            ->sortByDesc(fn($e) => $e['promedio_calificacion'] ?? 0)
+            ->values();
+
+        // Pasantías del estudiante en las que puede calificar
+        $pasantiasParaCalificar = Postulacion::with(['oferta.empresa'])
+            ->where('estudiante_id', $estudiante->id)
+            ->where('estado', 'CONTRATADO')
+            ->get();
+
         return Inertia::render('Dashboard/Estudiante', [
             'estudiante' => $estudiante,
             'misPostulaciones' => $misPostulaciones,
@@ -507,6 +612,10 @@ class DashboardController extends Controller
             'empleosSugeridos' => $empleosSugeridos,
             'areas' => $areas,
             'habilidadesDisponibles' => $habilidadesDisponibles,
+            'reels' => $reels,
+            'rankingEmpresas' => $rankingEmpresas,
+            'evaluacionesEmpresas' => $evaluacionesEmpresas,
+            'pasantiasParaCalificar' => $pasantiasParaCalificar,
             'initialTab' => $initialTab,
         ]);
     }
@@ -519,6 +628,8 @@ class DashboardController extends Controller
         $request->validate([
             'estado' => ['required', 'in:POSTULADO,REVISION_CV,PRESELECCIONADO,ENTREVISTA,CONTRATADO,NO_SELECCIONADO'],
             'observaciones' => ['nullable', 'string', 'max:500'],
+            'motivo_cierre' => ['nullable', 'string', 'max:150'],
+            'feedback_empresa' => ['nullable', 'string', 'max:1000'],
             'fecha_inicio_pasantia' => ['nullable', 'date'],
             'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
         ]);
@@ -526,7 +637,12 @@ class DashboardController extends Controller
         $postulacion = Postulacion::findOrFail($id);
         $updateData = ['estado' => $request->estado];
 
-        if ($request->estado === 'CONTRATADO') {
+        if ($request->estado === 'NO_SELECCIONADO') {
+            $updateData['motivo_cierre'] = $request->motivo_cierre ?: 'Perfil no cumple los requisitos requeridos por la empresa';
+            $updateData['feedback_empresa'] = $request->feedback_empresa ?: 'Agradecemos tu interés en participar en nuestra convocatoria. Te deseamos el mayor de los éxitos en futuras oportunidades.';
+            $updateData['fecha_cierre_proceso'] = now();
+            $updateData['chat_bloqueado'] = true;
+        } elseif ($request->estado === 'CONTRATADO') {
             $fechaInicio = $request->filled('fecha_inicio_pasantia') ? \Carbon\Carbon::parse($request->fecha_inicio_pasantia) : now();
             $duracion = $request->filled('duracion_meses') ? (int) $request->duracion_meses : 3;
             $fechaFin = (clone $fechaInicio)->addMonths($duracion);
@@ -534,21 +650,28 @@ class DashboardController extends Controller
             $updateData['fecha_inicio_pasantia'] = $fechaInicio->toDateString();
             $updateData['fecha_fin_pasantia'] = $fechaFin->toDateString();
             $updateData['duracion_meses'] = $duracion;
+            $updateData['motivo_cierre'] = 'CONTRATADO';
+            $updateData['feedback_empresa'] = $request->feedback_empresa ?: '¡Felicidades! Has sido seleccionado(a) para incorporarte a nuestro equipo en modalidad de pasantía laboral.';
+            $updateData['fecha_cierre_proceso'] = now();
         }
 
         $postulacion->update($updateData);
 
         // Registrar en seguimiento
+        $obs = $request->feedback_empresa 
+            ?: ($request->observaciones 
+            ?? ('Cambio de estado a ' . $request->estado . ($request->estado === 'CONTRATADO' ? " (Pasantía por {$postulacion->duracion_meses} meses)" : '')));
+
         \App\Models\Seguimiento::create([
             'postulacion_id' => $postulacion->id,
             'etapa' => $request->estado,
             'evaluador' => $request->user()->name,
-            'observaciones' => $request->observaciones ?? ('Cambio de estado a ' . $request->estado . ($request->estado === 'CONTRATADO' ? " (Pasantía por {$postulacion->duracion_meses} meses)" : '')),
+            'observaciones' => $obs,
         ]);
 
         BitacoraAcceso::registrar($request->user()->id, 'CAMBIO_ESTADO_POSTULACION', "Postulación #{$id} cambiada a {$request->estado}");
 
-        return back()->with('success', "Estado de la postulación actualizado a {$request->estado}.");
+        return back()->with('success', "Estado de la postulación actualizado a {$request->estado} con retroalimentación registrada.");
     }
 
     /**
@@ -1069,6 +1192,66 @@ class DashboardController extends Controller
     }
 
     /**
+     * Actualizar una vacante existente publicada por la empresa.
+     */
+    public function updateOferta(Request $request, $id)
+    {
+        $user = $request->user() ?: \Illuminate\Support\Facades\Auth::user();
+        if (!$user->isEmpresa()) {
+            return back()->with('error', 'Solo las empresas pueden actualizar sus vacantes.');
+        }
+
+        $empresa = $user->empresa;
+        if (!$empresa) {
+            return back()->with('error', 'No se encontró el perfil de empresa asociado.');
+        }
+
+        $oferta = Oferta::where('empresa_id', $empresa->id)->findOrFail($id);
+
+        $validated = $request->validate([
+            'titulo' => ['required', 'string', 'max:150'],
+            'area_id' => ['required', 'exists:areas_laborales,id'],
+            'descripcion' => ['required', 'string', 'min:15'],
+            'modalidad' => ['required', 'in:PRESENCIAL,REMOTO,HIBRIDO'],
+            'tipo_contrato' => ['required', 'in:TIEMPO_COMPLETO,MEDIO_TIEMPO,PASANTIA,POR_PROYECTO'],
+            'ubicacion' => ['nullable', 'string', 'max:150'],
+            'salario' => ['nullable', 'numeric', 'min:0'],
+            'vacantes' => ['required', 'integer', 'min:1', 'max:50'],
+            'fecha_cierre' => ['nullable', 'date'],
+            'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
+            'fecha_inicio_estimada' => ['nullable', 'date'],
+            'video_url' => ['nullable', 'url', 'max:500'],
+            'carrera_destinada' => ['nullable', 'string', 'max:150'],
+            'habilidades' => ['nullable', 'array'],
+            'habilidades.*' => ['exists:habilidades,id'],
+        ]);
+
+        $oferta->update([
+            'area_id' => $validated['area_id'],
+            'titulo' => $validated['titulo'],
+            'descripcion' => $validated['descripcion'],
+            'modalidad' => $validated['modalidad'],
+            'tipo_contrato' => $validated['tipo_contrato'],
+            'ubicacion' => $validated['ubicacion'] ?: 'Santa Cruz de la Sierra',
+            'salario' => $validated['salario'] ?? 0.00,
+            'vacantes' => $validated['vacantes'],
+            'duracion_meses' => $validated['duracion_meses'] ?? 3,
+            'fecha_inicio_estimada' => $validated['fecha_inicio_estimada'] ?? null,
+            'video_url' => $validated['video_url'] ?? null,
+            'carrera_destinada' => $validated['carrera_destinada'] ?? 'Todas las Carreras FICCT',
+            'fecha_cierre' => $validated['fecha_cierre'] ?: $oferta->fecha_cierre,
+        ]);
+
+        if (isset($validated['habilidades'])) {
+            $oferta->habilidades()->sync($validated['habilidades']);
+        }
+
+        BitacoraAcceso::registrar($user->id, 'ACTUALIZAR_OFERTA', "Oferta #{$oferta->id} ({$oferta->titulo}) actualizada por la empresa");
+
+        return back()->with('success', '¡Vacante laboral actualizada exitosamente!');
+    }
+
+    /**
      * Actualizar perfil personal del usuario representante de Empresa
      */
     public function actualizarPerfilUsuarioEmpresa(Request $request)
@@ -1321,5 +1504,163 @@ class DashboardController extends Controller
         );
 
         return back()->with('success', 'Configuración de redirección actualizada.');
+    }
+
+    /**
+     * Visto Bueno Oficial y Filtro de CV (Director y Secretaría).
+     */
+    public function validarCvEstudiante(Request $request, $id)
+    {
+        $user = $request->user();
+        if (!$user || (!$user->isDirector() && !$user->isSecretaria())) {
+            abort(403, 'Acceso denegado. Solo la Dirección y Secretaría de Carrera pueden auditar y validar CVs de estudiantes.');
+        }
+
+        $request->validate([
+            'accion' => ['required', 'in:APROBAR,OBSERVAR'],
+            'observaciones' => ['nullable', 'string', 'max:1000'],
+        ]);
+
+        $estudiante = Estudiante::with('user')->findOrFail($id);
+
+        if ($request->accion === 'APROBAR') {
+            $estudiante->update([
+                'cv_estado' => 'APROBADO',
+                'cv_observaciones' => null,
+                'cv_validado_por' => $user->id,
+                'cv_validado_at' => now(),
+            ]);
+
+            // Actualizar postulaciones activas con el CV validado
+            Postulacion::where('estudiante_id', $estudiante->id)
+                ->where(function ($q) {
+                    $q->whereNull('cv_adjunto_url')->orWhere('cv_adjunto_url', '');
+                })
+                ->update(['cv_adjunto_url' => $estudiante->cv_url]);
+
+            BitacoraAcceso::registrar($user->id, 'APROBAR_CV', "Visto Bueno oficial otorgado al CV del estudiante #{$estudiante->id} ({$estudiante->user->name})");
+
+            return back()->with('success', "¡Visto Bueno oficial otorgado! El CV de {$estudiante->user->name} fue aprobado y ahora está visible para las empresas empleadoras.");
+        } else {
+            $estudiante->update([
+                'cv_estado' => 'OBSERVADO',
+                'cv_observaciones' => $request->observaciones ?: 'El CV requiere correcciones de formato y datos académicos antes de ser aprobado.',
+                'cv_validado_por' => $user->id,
+                'cv_validado_at' => now(),
+            ]);
+
+            BitacoraAcceso::registrar($user->id, 'OBSERVAR_CV', "CV del estudiante #{$estudiante->id} ({$estudiante->user->name}) observado: {$request->observaciones}");
+
+            return back()->with('warning', "El CV de {$estudiante->user->name} fue marcado como OBSERVADO y se le solicitó correcciones antes de habilitar su postulación.");
+        }
+    }
+
+    /**
+     * Ver o descargar el CV PDF de una postulación (para la empresa reclutadora).
+     */
+    public function descargarCvPostulacion(Request $request, $id)
+    {
+        $user = $request->user() ?: \Illuminate\Support\Facades\Auth::user();
+        $postulacion = Postulacion::with(['estudiante.user', 'estudiante.validador', 'oferta'])->findOrFail($id);
+        $estudiante = $postulacion->estudiante;
+
+        if (!$estudiante) {
+            abort(404, 'Postulante no encontrado.');
+        }
+
+        // Permisos de acceso
+        $esEmpresaOferta = $user && $user->isEmpresa() && $user->empresa && $postulacion->oferta?->empresa_id === $user->empresa->id;
+        $esDuenio = $user && $user->isEstudiante() && $user->estudiante && $postulacion->estudiante_id === $user->estudiante->id;
+        $esAutoridad = $user && ($user->isAdmin() || $user->isDirector() || $user->isSecretaria());
+
+        if (!$esEmpresaOferta && !$esDuenio && !$esAutoridad) {
+            abort(403, 'No tienes autorización para acceder a este currículum vitae.');
+        }
+
+        // Para la empresa, se exige el Visto Bueno Institucional
+        if ($esEmpresaOferta && $estudiante->cv_estado !== 'APROBADO') {
+            return back()->with('warning', 'El Currículum Vitae de este estudiante aún se encuentra en revisión institucional.');
+        }
+
+        // Si se pide explícitamente generar el PDF oficial FICCT
+        if ($request->query('formato') === 'ficct_pdf') {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.curriculum_vitae', compact('estudiante'));
+            $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+            return $pdf->stream($nombreDescarga);
+        }
+
+        // 1. Obtener la URL o archivo real
+        $cvTarget = $estudiante->cv_url;
+        if ($postulacion->cv_adjunto_url && !str_contains($postulacion->cv_adjunto_url, '/dashboard') && !str_contains($postulacion->cv_adjunto_url, 'tab=')) {
+            $cvTarget = $postulacion->cv_adjunto_url;
+        }
+
+        // Si es un archivo almacenado localmente en /storage/
+        if ($cvTarget && str_starts_with($cvTarget, '/storage/')) {
+            $relativePath = str_replace('/storage/', '', $cvTarget);
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($relativePath)) {
+                $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+                return response()->file(\Illuminate\Support\Facades\Storage::disk('public')->path($relativePath), [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $nombreDescarga . '"'
+                ]);
+            }
+        }
+
+        // Si es una URL externa válida (Google Drive, Dropbox, enlace web a PDF, etc.)
+        if ($cvTarget && (str_starts_with($cvTarget, 'http://') || str_starts_with($cvTarget, 'https://'))) {
+            if (!str_contains($cvTarget, '/dashboard') && !str_contains($cvTarget, 'tab=')) {
+                return redirect()->away($cvTarget);
+            }
+        }
+
+        // Si no tiene archivo físico en storage ni enlace externo válido, generar el PDF oficial FICCT al vuelo
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.curriculum_vitae', compact('estudiante'));
+        $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+        return $pdf->stream($nombreDescarga);
+    }
+
+    /**
+     * Ver o descargar el CV PDF directamente por estudiante ID (para perfil, estudiante y autoridades).
+     */
+    public function descargarCvEstudiante(Request $request, $id)
+    {
+        $user = $request->user() ?: \Illuminate\Support\Facades\Auth::user();
+        $estudiante = Estudiante::with(['user', 'validador'])->findOrFail($id);
+
+        $esDuenio = $user && $user->isEstudiante() && $user->estudiante && $user->estudiante->id === $estudiante->id;
+        $esAutoridad = $user && ($user->isAdmin() || $user->isDirector() || $user->isSecretaria());
+        $esEmpresa = $user && $user->isEmpresa();
+
+        if ($esEmpresa && $estudiante->cv_estado !== 'APROBADO') {
+            abort(403, 'El CV aún no ha sido aprobado por Dirección/Secretaría.');
+        }
+
+        if ($request->query('formato') === 'ficct_pdf') {
+            $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.curriculum_vitae', compact('estudiante'));
+            $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+            return $pdf->stream($nombreDescarga);
+        }
+
+        if ($estudiante->cv_url && str_starts_with($estudiante->cv_url, '/storage/')) {
+            $relativePath = str_replace('/storage/', '', $estudiante->cv_url);
+            if (\Illuminate\Support\Facades\Storage::disk('public')->exists($relativePath)) {
+                $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+                return response()->file(\Illuminate\Support\Facades\Storage::disk('public')->path($relativePath), [
+                    'Content-Type' => 'application/pdf',
+                    'Content-Disposition' => 'inline; filename="' . $nombreDescarga . '"'
+                ]);
+            }
+        }
+
+        if ($estudiante->cv_url && (str_starts_with($estudiante->cv_url, 'http://') || str_starts_with($estudiante->cv_url, 'https://'))) {
+            if (!str_contains($estudiante->cv_url, '/dashboard') && !str_contains($estudiante->cv_url, 'tab=')) {
+                return redirect()->away($estudiante->cv_url);
+            }
+        }
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('pdf.curriculum_vitae', compact('estudiante'));
+        $nombreDescarga = 'CV_' . \Illuminate\Support\Str::slug($estudiante->user->name ?? 'Estudiante') . '.pdf';
+        return $pdf->stream($nombreDescarga);
     }
 }

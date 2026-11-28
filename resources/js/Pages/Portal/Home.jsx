@@ -1,7 +1,6 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
-import ReelsCarousel from '../../Components/ReelsCarousel';
 import ComunicadosCarousel from '../../Components/ComunicadosCarousel';
 import {
     BriefcaseIcon,
@@ -57,7 +56,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
 
     return (
         <AppLayout>
-            <Head title="FICCTJobs - Portal Laboral Oficial FICCT UAGRM" />
+            <Head title="FICCT-JOBS - Portal Laboral Oficial FICCT UAGRM" />
 
             {/* ========================================================= */}
             {/* HERO SECTION DE ALTO IMPACTO */}
@@ -224,13 +223,6 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                     </div>
                 </section>
 
-                {/* REELS DE VACANTES (STORIES 9:16) */}
-                {reels && reels.length > 0 && (
-                    <section>
-                        <ReelsCarousel reels={reels} />
-                    </section>
-                )}
-
                 {/* ========================================================= */}
                 {/* ÁREAS TECNOLÓGICAS */}
                 {/* ========================================================= */}
@@ -333,7 +325,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                 <section className="py-6 border-t border-theme-border">
                     <div className="text-center max-w-xl mx-auto mb-8">
                         <h2 className="text-lg sm:text-xl font-bold text-theme-text">
-                            ¿Cómo funciona FICCTJobs?
+                            ¿Cómo funciona FICCT-JOBS?
                         </h2>
                         <p className="text-xs text-theme-text/60 mt-1">
                             Un proceso ágil y transparente para conectar a las 4 carreras de la FICCT con oportunidades laborales

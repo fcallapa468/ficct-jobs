@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+﻿import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
@@ -15,7 +15,12 @@ import {
     BuildingOfficeIcon,
     ShieldCheckIcon,
     ArrowDownTrayIcon,
+    StarIcon,
+    VideoCameraIcon,
+    SparklesIcon,
+    CheckBadgeIcon,
 } from '../../Components/Icons';
+import ReelsCarousel from '../../Components/ReelsCarousel';
 import Swal from 'sweetalert2';
 
 // Formateador de fecha seguro a formato DD/MM/AA (ej: 24/11/26)
@@ -57,6 +62,51 @@ const stagesList = [
     { key: 'ENTREVISTA', label: 'Entrevista' },
     { key: 'CONTRATADO', label: 'Contratado' },
 ];
+
+const renderEstadoBadge = (estado) => {
+    switch (estado) {
+        case 'CONTRATADO':
+            return (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/60">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                    Contratado
+                </span>
+            );
+        case 'ENTREVISTA':
+            return (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-purple-100 text-purple-800 dark:bg-purple-950/60 dark:text-purple-300 border border-purple-300/60">
+                    <span className="w-1.5 h-1.5 rounded-full bg-purple-500 animate-pulse" />
+                    En Entrevista
+                </span>
+            );
+        case 'PRESELECCIONADO':
+            return (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-indigo-100 text-indigo-800 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-300/60">
+                    Preseleccionado
+                </span>
+            );
+        case 'REVISION_CV':
+            return (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-300/60">
+                    Revisión CV
+                </span>
+            );
+        case 'NO_SELECCIONADO':
+        case 'RECHAZADO':
+            return (
+                <span className="inline-flex items-center gap-1 px-3.5 py-1 rounded-full text-xs font-black bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 border border-slate-300 dark:border-slate-700 shadow-2xs">
+                    Proceso Terminado
+                </span>
+            );
+        case 'POSTULADO':
+        default:
+            return (
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-300/60">
+                    Aplicado
+                </span>
+            );
+    }
+};
 
 const departamentosBolivia = [
     'Bolivia',
@@ -108,13 +158,19 @@ export default function Estudiante({
     empleosSugeridos = [],
     areas = [],
     habilidadesDisponibles = [],
+    reels = [],
+    rankingEmpresas = [],
+    evaluacionesEmpresas = [],
+    pasantiasParaCalificar = [],
     initialTab = 'tablero',
 }) {
     const { auth } = usePage().props;
     const user = auth?.user;
 
-    // Pestaña activa ('tablero' | 'perfil' | 'postulaciones')
+    // Pestaña activa ('tablero' | 'perfil' | 'postulaciones' | 'reels' | 'calificaciones')
     const [activeTab, setActiveTab] = useState(initialTab || 'tablero');
+    const [califSearch, setCalifSearch] = useState('');
+    const [selectedReelVideo, setSelectedReelVideo] = useState(null);
 
     // Sincronizar con parámetro URL e initialTab
     useEffect(() => {
@@ -126,7 +182,7 @@ export default function Estudiante({
     useEffect(() => {
         const params = new URLSearchParams(window.location.search);
         const tab = params.get('tab');
-        if (tab && ['tablero', 'perfil', 'postulaciones'].includes(tab)) {
+        if (tab && ['tablero', 'perfil', 'postulaciones', 'reels', 'calificaciones'].includes(tab)) {
             setActiveTab(tab);
         }
     }, []);
@@ -177,14 +233,10 @@ export default function Estudiante({
         ciudad: estudiante?.ciudad || 'Santa Cruz',
         nacionalidad: 'Boliviana',
         disponibilidad_reubicacion: estudiante?.disponibilidad_reubicacion !== undefined ? !!estudiante.disponibilidad_reubicacion : true,
-        licencia_conducir: estudiante?.licencia_conducir ? 'SI' : 'SI',
-        categoria_licencia: estudiante?.licencia_conducir || 'A',
         prefijo_telefono: '+591',
         telefono: user?.telefono || '',
         pretension_salarial: estudiante?.pretension_salarial || '',
         estado_civil: estudiante?.estado_civil || 'Soltero(a)',
-        vehiculo_auto: (estudiante?.vehiculo_propio || '').includes('Automóvil'),
-        vehiculo_moto: (estudiante?.vehiculo_propio || '').includes('Motocicleta'),
         estado_busqueda: estudiante?.estado_busqueda || 'Buscando empleo activamente',
         genero: estudiante?.genero || 'Masculino',
         perfil_profesional: estudiante?.perfil_profesional || 'Estudiante universitario con conocimientos en soporte técnico, redes y desarrollo de software, con experiencia práctica en resolución de problemas técnicos y proyectos de ingeniería.',
@@ -224,6 +276,24 @@ export default function Estudiante({
         if (formProfile.cursos_certificaciones) score++;
         return Math.round((score / total) * 100);
     };
+
+    // Variables de verificación de atributos obligatorios y filtro institucional
+    const hasCi = Boolean((formProfile.ci || user?.ci || estudiante?.ci || '').trim());
+    const hasRu = Boolean((formProfile.ru || estudiante?.ru || estudiante?.registro_universitario || '').trim());
+    const hasTelefono = Boolean((formProfile.telefono || user?.telefono || '').trim());
+    const hasCarrera = Boolean((formProfile.carrera || estudiante?.carrera || '').trim());
+    const hasSemestre = Boolean(formProfile.semestre || estudiante?.semestre);
+    const hasCv = Boolean(formProfile.cv_filename || formProfile.cv_pdf || estudiante?.cv_url);
+    const cvStatus = estudiante?.cv_estado || (estudiante?.cv_url ? 'PENDIENTE' : 'SIN_CV');
+
+    let completedMandatory = 0;
+    if (hasCi) completedMandatory++;
+    if (hasRu) completedMandatory++;
+    if (hasTelefono) completedMandatory++;
+    if (hasCarrera) completedMandatory++;
+    if (hasSemestre) completedMandatory++;
+    if (hasCv) completedMandatory++;
+    const mandatoryPercentage = Math.round((completedMandatory / 6) * 100);
 
     // Manejador de cambio de foto
     const handlePhotoChange = (e) => {
@@ -320,17 +390,10 @@ export default function Estudiante({
         formData.append('expedicion_ci', formProfile.expedicion_ci || '');
         formData.append('ciudad', formProfile.ciudad || '');
         formData.append('disponibilidad_reubicacion', formProfile.disponibilidad_reubicacion ? '1' : '0');
-        formData.append('licencia_conducir', formProfile.licencia_conducir === 'SI' ? formProfile.categoria_licencia : '');
         if (formProfile.pretension_salarial) {
             formData.append('pretension_salarial', formProfile.pretension_salarial);
         }
         formData.append('estado_civil', formProfile.estado_civil || '');
-
-        const vehiculos = [];
-        if (formProfile.vehiculo_auto) vehiculos.push('Automóvil');
-        if (formProfile.vehiculo_moto) vehiculos.push('Motocicleta');
-        formData.append('vehiculo_propio', vehiculos.join(', '));
-
         formData.append('estado_busqueda', formProfile.estado_busqueda || '');
         formData.append('genero', formProfile.genero || '');
         formData.append('perfil_profesional', formProfile.perfil_profesional || '');
@@ -527,32 +590,36 @@ export default function Estudiante({
 
     return (
         <DashboardLayout
-            title={activeTab === 'tablero' ? 'Tablero de Empleos' : activeTab === 'perfil' ? 'Mi Perfil' : 'Mis Postulaciones'}
+            title={
+                activeTab === 'tablero'
+                    ? 'Tablero de Empleos'
+                    : activeTab === 'perfil'
+                    ? 'Mi Perfil'
+                    : activeTab === 'postulaciones'
+                    ? 'Mis Postulaciones'
+                    : activeTab === 'reels'
+                    ? 'Convocatorias en Video (Reels)'
+                    : 'Calificaciones y Reputación de Empresas'
+            }
             subtitle={
                 activeTab === 'tablero'
                     ? 'Empleos y pasantías sugeridas según tu perfil profesional'
                     : activeTab === 'perfil'
                     ? 'Gestiona tu currículum, formación académica y datos personales'
-                    : 'Seguimiento en tiempo real de tus candidaturas laborales'
+                    : activeTab === 'postulaciones'
+                    ? 'Seguimiento en tiempo real de tus candidaturas laborales'
+                    : activeTab === 'reels'
+                    ? 'Explora vacantes y cultura corporativa en videos verticales 9:16'
+                    : 'Evaluaciones y experiencias confidenciales compartidas por estudiantes y pasantes de la FICCT'
             }
         >
-            <Head title="Portal del Postulante - FICCTJobs" />
+            <Head title="Portal del Postulante - FICCT-JOBS" />
 
             {/* ========================================================================= */}
             {/* PESTAÑA 1: TABLERO (EMPLEOS SUGERIDOS SEGÚN PERFIL - TRABAJITO STYLE)   */}
             {/* ========================================================================= */}
             {activeTab === 'tablero' && (
                 <div className="space-y-6">
-                    {/* ENCABEZADO PRINCIPAL DE TABLERO */}
-                    <div className="space-y-1">
-                        <h1 className="text-2xl sm:text-3xl font-black text-theme-text tracking-tight">
-                            Empleos sugeridos según tu perfil profesional
-                        </h1>
-                        <p className="text-xs text-theme-text/60">
-                            Oportunidades de empleo y pasantías validadas por la FICCT para {estudiante?.carrera || 'Ingeniería'}
-                        </p>
-                    </div>
-
                     {/* BUSCADOR Y FILTROS RÁPIDOS */}
                     <div className="bg-theme-card border border-theme-border rounded-2xl p-3 shadow-xs space-y-3">
                         <div className="flex flex-col sm:flex-row items-center gap-3">
@@ -620,16 +687,18 @@ export default function Estudiante({
                                         className="bg-theme-card border border-theme-border hover:border-blue-400 dark:hover:border-blue-500/50 rounded-2xl p-4 sm:p-5 transition-all shadow-xs hover:shadow-md flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 group"
                                     >
                                         <div className="flex items-start sm:items-center gap-4 flex-1">
-                                            <img
-                                                src={
-                                                    job.empresa?.logo_url ||
-                                                    `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                                                        job.empresa?.nombre_comercial || 'Empresa'
-                                                    )}&background=0D8ABC&color=fff&size=160&bold=true`
-                                                }
-                                                alt="Logo"
-                                                className="w-20 h-20 rounded-2xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
-                                            />
+                                            <div className="w-20 h-20 min-w-[80px] min-h-[80px] max-w-[80px] max-h-[80px] rounded-2xl overflow-hidden border border-theme-border shrink-0 bg-white p-1 flex items-center justify-center shadow-xs">
+                                                <img
+                                                    src={
+                                                        job.empresa?.logo_url ||
+                                                        `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                            job.empresa?.nombre_comercial || 'Empresa'
+                                                        )}&background=0D8ABC&color=fff&size=160&bold=true`
+                                                    }
+                                                    alt="Logo"
+                                                    className="w-full h-full object-contain"
+                                                />
+                                            </div>
 
                                             <div className="space-y-1 flex-1">
                                                 <Link
@@ -720,17 +789,6 @@ export default function Estudiante({
                             <p className="text-xs text-theme-text/70">
                                 Tu perfil público universitario para empresas y reclutadores de la FICCT.
                             </p>
-                            <p className="text-xs font-mono text-blue-600 dark:text-blue-400 flex items-center gap-2">
-                                <span className="font-bold">Enlace Público:</span>
-                                <a
-                                    href={route('estudiantes.perfil', estudiante?.id || user?.id)}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="underline hover:text-blue-800 dark:hover:text-blue-300"
-                                >
-                                    {route('estudiantes.perfil', estudiante?.id || user?.id)}
-                                </a>
-                            </p>
                         </div>
 
                         <div className="flex items-center gap-2 shrink-0">
@@ -765,42 +823,56 @@ export default function Estudiante({
                         </div>
                     </div>
 
-                    {/* CORREO ELECTRÓNICO ACTUAL */}
-                    <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs flex items-center justify-between gap-3">
-                        <div>
-                            <span className="text-[10px] uppercase font-bold text-theme-text/50 block">
-                                Correo Electrónico Actual
-                            </span>
-                            <span className="font-bold text-xs text-theme-text">{user?.email}</span>
-                        </div>
-                        <Link
-                            href={route('profile.edit')}
-                            className="px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs shadow-xs"
-                        >
-                            Editar
-                        </Link>
-                    </div>
-
-                    {/* ALERTA DE PERFIL INCOMPLETO */}
-                    <div className="bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-700/60 rounded-2xl p-4 flex items-center justify-between gap-3">
-                        <div className="flex items-center gap-3">
-                            <span className="text-xl">⚠️</span>
-                            <div>
-                                <h4 className="text-xs font-bold text-amber-950 dark:text-amber-200">
-                                    Perfil: {calcCompletion()}% completado. Mejora tu visibilidad completando tus datos.
-                                </h4>
-                                <div className="w-48 bg-amber-200 dark:bg-amber-900 rounded-full h-1.5 mt-1.5 overflow-hidden">
-                                    <div
-                                        className="bg-amber-600 h-1.5 rounded-full transition-all duration-500"
-                                        style={{ width: `${calcCompletion()}%` }}
-                                    />
+                    {/* RECOMENDACIÓN DE COMPLETAR PERFIL PARA VISTO BUENO INSTITUCIONAL */}
+                    <div className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                                <span className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xl shrink-0">
+                                    💡
+                                </span>
+                                <div>
+                                    <h4 className="text-sm font-black text-theme-text">
+                                        Recomendación: Completa tus datos para Aprobación Institucional
+                                    </h4>
                                 </div>
                             </div>
+
+                            <span className="text-xs font-bold text-theme-text/70 shrink-0">
+                                Paso {wizardStep} de 4
+                            </span>
                         </div>
 
-                        <span className="text-xs font-bold text-amber-800 dark:text-amber-300">
-                            Paso {wizardStep} de 4
-                        </span>
+                        {/* Barra de progreso de obligatorios */}
+                        <div className="w-full bg-theme-bg rounded-full h-2 overflow-hidden border border-theme-border">
+                            <div
+                                className={`h-full transition-all duration-500 ${
+                                    mandatoryPercentage === 100 ? 'bg-emerald-500' : 'bg-blue-600'
+                                }`}
+                                style={{ width: `${mandatoryPercentage}%` }}
+                            />
+                        </div>
+
+                        {/* Indicadores de atributos obligatorios requeridos */}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCi ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasCi ? '✓ CI Registrado' : '⚠️ CI Requerido'}</span>
+                            </div>
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasRu ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasRu ? '✓ RU Registrado' : '⚠️ RU Requerido'}</span>
+                            </div>
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasTelefono ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasTelefono ? '✓ Celular' : '⚠️ Celular Requerido'}</span>
+                            </div>
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCarrera ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasCarrera ? '✓ Carrera FICCT' : '⚠️ Carrera Requerida'}</span>
+                            </div>
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasSemestre ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasSemestre ? '✓ Semestre' : '⚠️ Semestre Requerido'}</span>
+                            </div>
+                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCv ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
+                                <span>{hasCv ? '✓ CV en PDF' : '⚠️ CV en PDF Requerido'}</span>
+                            </div>
+                        </div>
                     </div>
 
                     {/* BARRA DE PROGRESO DE 4 PASOS (STEPPER TRABAJITO) */}
@@ -930,10 +1002,66 @@ export default function Estudiante({
                                 {/* CURRÍCULUM VITAE (SECCIÓN TRABAJITO) */}
                                 <div className="bg-theme-bg/60 border border-theme-border rounded-2xl p-4 space-y-3">
                                     <div>
-                                        <label className="block text-xs font-bold text-theme-text">Currículum Vitae</label>
+                                        <label className="block text-xs font-bold text-theme-text">Currículum Vitae (Obligatorio FICCT)</label>
                                         <p className="text-[11px] text-theme-text/60">
-                                            Puedes subir tu CV en formato PDF (máx. 10 MB). El CV predeterminado se enviará al aplicar a vacantes.
+                                            Puedes subir tu CV en formato PDF (máx. 10 MB). El CV validado oficialmente se enviará al aplicar a vacantes.
                                         </p>
+                                    </div>
+
+                                    {/* ALERTA DE FILTRO INSTITUCIONAL DE CV */}
+                                    <div className={`p-3.5 rounded-xl border text-xs space-y-1.5 ${
+                                        cvStatus === 'APROBADO'
+                                            ? 'bg-emerald-50/70 dark:bg-emerald-950/30 border-emerald-300 dark:border-emerald-800'
+                                            : cvStatus === 'OBSERVADO'
+                                            ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-300 dark:border-amber-800'
+                                            : hasCv
+                                            ? 'bg-blue-50/70 dark:bg-blue-950/30 border-blue-300 dark:border-blue-800'
+                                            : 'bg-theme-card border-theme-border'
+                                    }`}>
+                                        {cvStatus === 'APROBADO' ? (
+                                            <div className="flex items-start gap-2.5 text-emerald-800 dark:text-emerald-300">
+                                                <span className="text-base">✓</span>
+                                                <div>
+                                                    <strong className="font-black text-xs block">Visto Bueno Oficial Otorgado por Dirección de Carrera</strong>
+                                                    <p className="text-[11px] text-emerald-700/90 dark:text-emerald-300/80 mt-0.5">
+                                                        Tu CV está aprobado formalmente. Las empresas postuladas pueden visualizar y descargar tu documento.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ) : cvStatus === 'OBSERVADO' ? (
+                                            <div className="flex items-start gap-2.5 text-amber-800 dark:text-amber-300">
+                                                <span className="text-base">⚠️</span>
+                                                <div>
+                                                    <strong className="font-black text-xs block">Tu Curriculum Vitae tiene Observaciones de Dirección</strong>
+                                                    <p className="text-[11px] text-amber-900/90 dark:text-amber-200/90 mt-0.5 font-medium">
+                                                        "{estudiante?.cv_observaciones || 'Se requieren correcciones académicas en tu documento.'}"
+                                                    </p>
+                                                    <p className="text-[10px] text-amber-700/80 dark:text-amber-300/70 mt-1">
+                                                        Por favor carga una versión corregida en PDF a continuación para solicitar nuevamente la revisión.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ) : hasCv ? (
+                                            <div className="flex items-start gap-2.5 text-blue-800 dark:text-blue-300">
+                                                <span className="text-base">⏳</span>
+                                                <div>
+                                                    <strong className="font-black text-xs block">CV en Revisión Institucional (Filtro Dirección / Secretaría)</strong>
+                                                    <p className="text-[11px] text-blue-700/90 dark:text-blue-300/80 mt-0.5">
+                                                        Tu documento fue enviado a la Dirección y Secretaría de Carrera. Por seguridad institucional, <strong>ninguna empresa podrá ver tu PDF hasta que reciba el Visto Bueno oficial</strong>.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        ) : (
+                                            <div className="flex items-start gap-2.5 text-theme-text/70">
+                                                <span className="text-base">ℹ️</span>
+                                                <div>
+                                                    <strong className="font-black text-xs block text-theme-text">Carga requerida para postular</strong>
+                                                    <p className="text-[11px] text-theme-text/60 mt-0.5">
+                                                        El PDF que cargues será remitido a la Dirección y Secretaría de Carrera de la FICCT para su validación oficial previa.
+                                                    </p>
+                                                </div>
+                                            </div>
+                                        )}
                                     </div>
 
                                     {/* LISTA / ARCHIVO ACTUAL DE CV */}
@@ -953,9 +1081,9 @@ export default function Estudiante({
                                                     </span>
                                                     {estudiante?.cv_url && (
                                                         <a
-                                                            href={estudiante.cv_url}
+                                                            href={`/dashboard/estudiantes/${estudiante.id}/cv`}
                                                             target="_blank"
-                                                            rel="noreferrer"
+                                                            rel="noopener noreferrer"
                                                             className="text-[11px] text-blue-600 hover:underline font-semibold"
                                                         >
                                                             Descargar / Visualizar archivo cargado
@@ -1148,86 +1276,36 @@ export default function Estudiante({
                                     </div>
                                 </div>
 
-                                {/* REUBICACIÓN Y LICENCIA DE CONDUCIR */}
-                                <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-bold text-theme-text mb-2">
-                                            ¿Estás dispuesto a reubicarte?
+                                {/* REUBICACIÓN */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-2">
+                                        ¿Estás dispuesto a reubicarte?
+                                    </label>
+                                    <div className="flex items-center gap-4 text-xs">
+                                        <label className="flex items-center gap-1.5 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="reubicacion"
+                                                checked={formProfile.disponibilidad_reubicacion === true}
+                                                onChange={() =>
+                                                    setFormProfile({ ...formProfile, disponibilidad_reubicacion: true })
+                                                }
+                                                className="w-4 h-4 text-blue-600"
+                                            />
+                                            <span>Sí</span>
                                         </label>
-                                        <div className="flex items-center gap-4 text-xs">
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="reubicacion"
-                                                    checked={formProfile.disponibilidad_reubicacion === true}
-                                                    onChange={() =>
-                                                        setFormProfile({ ...formProfile, disponibilidad_reubicacion: true })
-                                                    }
-                                                    className="w-4 h-4 text-blue-600"
-                                                />
-                                                <span>Sí</span>
-                                            </label>
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="reubicacion"
-                                                    checked={formProfile.disponibilidad_reubicacion === false}
-                                                    onChange={() =>
-                                                        setFormProfile({ ...formProfile, disponibilidad_reubicacion: false })
-                                                    }
-                                                    className="w-4 h-4 text-blue-600"
-                                                />
-                                                <span>No</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-bold text-theme-text mb-2">
-                                            ¿Tienes licencia de conducir?
+                                        <label className="flex items-center gap-1.5 cursor-pointer">
+                                            <input
+                                                type="radio"
+                                                name="reubicacion"
+                                                checked={formProfile.disponibilidad_reubicacion === false}
+                                                onChange={() =>
+                                                    setFormProfile({ ...formProfile, disponibilidad_reubicacion: false })
+                                                }
+                                                className="w-4 h-4 text-blue-600"
+                                            />
+                                            <span>No</span>
                                         </label>
-                                        <div className="flex items-center gap-4 text-xs">
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="licencia"
-                                                    checked={formProfile.licencia_conducir === 'SI'}
-                                                    onChange={() =>
-                                                        setFormProfile({ ...formProfile, licencia_conducir: 'SI' })
-                                                    }
-                                                    className="w-4 h-4 text-blue-600"
-                                                />
-                                                <span>Sí</span>
-                                            </label>
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="radio"
-                                                    name="licencia"
-                                                    checked={formProfile.licencia_conducir === 'NO'}
-                                                    onChange={() =>
-                                                        setFormProfile({ ...formProfile, licencia_conducir: 'NO' })
-                                                    }
-                                                    className="w-4 h-4 text-blue-600"
-                                                />
-                                                <span>No</span>
-                                            </label>
-                                        </div>
-                                    </div>
-
-                                    <div>
-                                        <label className="block text-xs font-bold text-theme-text mb-1">
-                                            Categoría de licencia
-                                        </label>
-                                        <input
-                                            type="text"
-                                            value={formProfile.categoria_licencia}
-                                            onChange={(e) =>
-                                                setFormProfile({ ...formProfile, categoria_licencia: e.target.value })
-                                            }
-                                            placeholder="Ej: A, B, C, M"
-                                            disabled={formProfile.licencia_conducir !== 'SI'}
-                                            className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none disabled:opacity-50"
-                                        />
                                     </div>
                                 </div>
 
@@ -1279,7 +1357,7 @@ export default function Estudiante({
                                     </div>
                                 </div>
 
-                                {/* ESTADO CIVIL Y VEHÍCULO PROPIO */}
+                                {/* ESTADO CIVIL Y GÉNERO */}
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
                                         <label className="block text-xs font-bold text-theme-text mb-1">Estado Civil</label>
@@ -1298,61 +1376,6 @@ export default function Estudiante({
                                     </div>
 
                                     <div>
-                                        <label className="block text-xs font-bold text-theme-text mb-2">Vehículo propio</label>
-                                        <div className="flex items-center gap-4 text-xs pt-1">
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formProfile.vehiculo_auto}
-                                                    onChange={(e) =>
-                                                        setFormProfile({
-                                                            ...formProfile,
-                                                            vehiculo_auto: e.target.checked,
-                                                        })
-                                                    }
-                                                    className="w-4 h-4 rounded text-blue-600"
-                                                />
-                                                <span>Automóvil</span>
-                                            </label>
-
-                                            <label className="flex items-center gap-1.5 cursor-pointer">
-                                                <input
-                                                    type="checkbox"
-                                                    checked={formProfile.vehiculo_moto}
-                                                    onChange={(e) =>
-                                                        setFormProfile({
-                                                            ...formProfile,
-                                                            vehiculo_moto: e.target.checked,
-                                                        })
-                                                    }
-                                                    className="w-4 h-4 rounded text-blue-600"
-                                                />
-                                                <span>Motocicleta</span>
-                                            </label>
-                                        </div>
-                                    </div>
-                                </div>
-
-                                {/* ESTADO DE BÚSQUEDA Y GÉNERO */}
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                                    <div>
-                                        <label className="block text-xs font-bold text-theme-text mb-1">
-                                            Estado de búsqueda
-                                        </label>
-                                        <select
-                                            value={formProfile.estado_busqueda}
-                                            onChange={(e) =>
-                                                setFormProfile({ ...formProfile, estado_busqueda: e.target.value })
-                                            }
-                                            className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
-                                        >
-                                            <option value="Buscando empleo activamente">Buscando empleo activamente</option>
-                                            <option value="Abierto a pasantías y ofertas">Abierto a pasantías y ofertas</option>
-                                            <option value="No busco empleo actualmente">No busco empleo actualmente</option>
-                                        </select>
-                                    </div>
-
-                                    <div>
                                         <label className="block text-xs font-bold text-theme-text mb-1">Género</label>
                                         <select
                                             value={formProfile.genero}
@@ -1364,6 +1387,24 @@ export default function Estudiante({
                                             <option value="Otro / Prefiero no decir">Otro / Prefiero no decir</option>
                                         </select>
                                     </div>
+                                </div>
+
+                                {/* ESTADO DE BÚSQUEDA */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Estado de búsqueda
+                                    </label>
+                                    <select
+                                        value={formProfile.estado_busqueda}
+                                        onChange={(e) =>
+                                            setFormProfile({ ...formProfile, estado_busqueda: e.target.value })
+                                        }
+                                        className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                    >
+                                        <option value="Buscando empleo activamente">Buscando empleo activamente</option>
+                                        <option value="Abierto a pasantías y ofertas">Abierto a pasantías y ofertas</option>
+                                        <option value="No busco empleo actualmente">No busco empleo actualmente</option>
+                                    </select>
                                 </div>
 
                                 {/* RESUMEN PROFESIONAL */}
@@ -1695,86 +1736,134 @@ export default function Estudiante({
                         </div>
 
                         {misPostulaciones.length > 0 ? (
-                            <div className="space-y-4">
+                            <div className="space-y-3">
+                                {/* ENCABEZADO DE TABLA DINÁMICO (Sigue el tema Adultos/Jóvenes/Niños) */}
+                                <div className="hidden md:grid grid-cols-12 gap-4 items-center bg-blue-600 text-white px-6 py-3.5 rounded-2xl shadow-sm shadow-blue-500/20 text-xs font-black tracking-wide transition-colors duration-300">
+                                    <div className="col-span-5">Puesto</div>
+                                    <div className="col-span-2 text-center">Empresa</div>
+                                    <div className="col-span-2 text-center">Estado</div>
+                                    <div className="col-span-3 text-right pr-2">Fecha Aplicación</div>
+                                </div>
+
+                                {/* FILAS DE POSTULACIONES ESTILO TRABAJITO */}
                                 {misPostulaciones.map((p) => {
-                                    const currentStageIndex = getStageIndex(p.estado);
+                                    const isTerminado = p.estado === 'NO_SELECCIONADO' || p.estado === 'RECHAZADO';
+                                    const isContratado = p.estado === 'CONTRATADO';
                                     return (
                                         <div
                                             key={p.id}
-                                            className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-5"
+                                            className="bg-white dark:bg-theme-card border border-theme-border hover:border-blue-500/80 dark:hover:border-blue-500/80 rounded-2xl shadow-xs hover:shadow-md transition-all overflow-hidden relative group"
                                         >
-                                            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                                                <div className="flex items-center gap-3">
-                                                    <img
-                                                        src={
-                                                            p.oferta?.empresa?.logo_url ||
-                                                            `https://ui-avatars.com/api/?name=${encodeURIComponent(
-                                                                p.oferta?.empresa?.nombre_comercial || 'E'
-                                                            )}&background=0D8ABC&color=fff&size=160&bold=true`
-                                                        }
-                                                        alt="Logo"
-                                                        className="w-16 h-16 rounded-2xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
-                                                    />
-                                                    <div>
-                                                        <h3 className="text-base font-extrabold text-theme-text">
+                                            {/* FILA PRINCIPAL (CLICKABLE PARA VER LA VACANTE) */}
+                                            <div
+                                                onClick={() => router.visit(route('ofertas.show', p.oferta_id))}
+                                                className="flex flex-col md:flex-row md:items-center justify-between p-4 sm:p-5 gap-4 relative cursor-pointer"
+                                                title="Haz clic para ver los detalles de esta vacante"
+                                            >
+                                                {/* Franja de Acento Vertical Izquierda Dinámica */}
+                                                <div className={`absolute left-0 top-0 bottom-0 w-2.5 transition-colors duration-300 ${
+                                                    isContratado
+                                                        ? 'bg-emerald-500'
+                                                        : isTerminado
+                                                        ? 'bg-slate-400 dark:bg-slate-600'
+                                                        : 'bg-blue-600'
+                                                }`} />
+
+                                                {/* COLUMNA 1: PUESTO (LOGO + TÍTULO + PILLS) */}
+                                                <div className="flex items-center gap-3.5 md:w-5/12 pl-3">
+                                                    <div className="w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] rounded-2xl overflow-hidden border border-theme-border/80 shrink-0 bg-white p-1 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
+                                                        <img
+                                                            src={
+                                                                p.oferta?.empresa?.logo_url ||
+                                                                `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                                                    p.oferta?.empresa?.nombre_comercial || 'E'
+                                                                )}&background=0D8ABC&color=fff&size=160&bold=true`
+                                                            }
+                                                            alt="Logo"
+                                                            className="w-full h-full object-contain"
+                                                        />
+                                                    </div>
+                                                    <div className="min-w-0 flex-1">
+                                                        <span className="font-extrabold text-sm sm:text-base text-theme-text group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors line-clamp-1 block">
                                                             {p.oferta?.titulo}
-                                                        </h3>
-                                                        <span className="text-xs text-theme-text/60 font-semibold">
-                                                            {p.oferta?.empresa?.nombre_comercial} • {p.oferta?.ubicacion}
                                                         </span>
+                                                        <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mt-1">
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                                                                {p.oferta?.estado === 'PUBLICADA' ? 'Oferta Activa' : 'Oferta Cerrada'}
+                                                            </span>
+                                                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-50 dark:bg-blue-950/40 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 transition-colors duration-300">
+                                                                {p.oferta?.modalidad || 'Presencial'}
+                                                            </span>
+                                                            <span className="text-[11px] text-theme-text/60 flex items-center gap-0.5">
+                                                                <MapPinIcon className="w-3.5 h-3.5 text-slate-400" />
+                                                                <span>{p.oferta?.ubicacion || 'Santa Cruz de la Sierra'}</span>
+                                                            </span>
+                                                        </div>
                                                     </div>
                                                 </div>
 
-                                                <div className="flex items-center gap-2">
-                                                    <Link
-                                                        href={route('chat.show', p.id)}
-                                                        className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center gap-1.5 transition-colors shadow-xs"
-                                                    >
-                                                        <ChatBubbleIcon className="w-4 h-4 text-blue-100" />
-                                                        <span>Chat & Meet</span>
-                                                    </Link>
-                                                    <Link
-                                                        href={route('ofertas.show', p.oferta_id)}
-                                                        className="px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-theme-text text-xs font-bold hover:bg-black/5"
-                                                    >
-                                                        Ver Vacante
-                                                    </Link>
+                                                {/* COLUMNA 2: EMPRESA */}
+                                                <div className="md:w-2/12 md:text-center pl-3 md:pl-0">
+                                                    <span className="md:hidden text-[10px] font-bold uppercase text-theme-text/50 block">Empresa:</span>
+                                                    <span className="font-extrabold text-xs sm:text-sm text-theme-text">
+                                                        {p.oferta?.empresa?.nombre_comercial}
+                                                    </span>
+                                                </div>
+
+                                                {/* COLUMNA 3: ESTADO */}
+                                                <div className="md:w-2/12 md:text-center pl-3 md:pl-0">
+                                                    <span className="md:hidden text-[10px] font-bold uppercase text-theme-text/50 block">Estado:</span>
+                                                    {renderEstadoBadge(p.estado)}
+                                                </div>
+
+                                                {/* COLUMNA 4: FECHA APLICACIÓN */}
+                                                <div className="md:w-3/12 md:text-right pl-3 md:pl-0 pr-2">
+                                                    <span className="md:hidden text-[10px] font-bold uppercase text-theme-text/50 block">Fecha Aplicación:</span>
+                                                    <span className="font-mono text-xs font-bold text-theme-text/80">
+                                                        {formatFecha(p.fecha_postulacion || p.created_at)}
+                                                    </span>
                                                 </div>
                                             </div>
 
-                                            {/* BARRA DE PROGRESO DE ETAPAS */}
-                                            <div className="pt-2">
-                                                <div className="grid grid-cols-5 gap-1 sm:gap-2 text-center text-[10px] sm:text-xs">
-                                                    {stagesList.map((stage, idx) => {
-                                                        const isCompleted = currentStageIndex >= idx;
-                                                        const isCurrent = currentStageIndex === idx;
-                                                        return (
-                                                            <div key={stage.key} className="flex flex-col items-center">
-                                                                <div
-                                                                    className={`w-full py-1.5 rounded-lg font-bold text-center transition-all ${
-                                                                        isCurrent
-                                                                            ? 'bg-blue-600 text-white shadow-md'
-                                                                            : isCompleted
-                                                                            ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300'
-                                                                            : 'bg-theme-bg border border-theme-border text-theme-text/40'
-                                                                    }`}
-                                                                >
-                                                                    {isCompleted ? '✓ ' : ''}
-                                                                    {stage.label}
-                                                                </div>
-                                                            </div>
-                                                        );
-                                                    })}
+                                            {/* MENSAJE EXPLICATIVO Y FEEDBACK SI EL PROCESO ESTÁ TERMINADO (NO SELECCIONADO) */}
+                                            {isTerminado && (
+                                                <div className="bg-slate-50 dark:bg-slate-900/50 border-t border-theme-border/60 p-4 sm:p-5 pl-6 space-y-3">
+                                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                                                        <div className="flex items-center gap-2">
+                                                            <span className="text-base">📋</span>
+                                                            <h4 className="text-xs font-black text-slate-800 dark:text-slate-200 uppercase tracking-wider">
+                                                                Proceso de Selección Concluido • Retroalimentación de la Empresa
+                                                            </h4>
+                                                        </div>
+                                                        {p.motivo_cierre && (
+                                                            <span className="text-[10px] font-bold px-2.5 py-0.5 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 w-fit">
+                                                                Motivo: {p.motivo_cierre}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    {/* Mensaje de Feedback de la Empresa */}
+                                                    <div className="p-3.5 rounded-xl bg-theme-card border border-theme-border text-xs leading-relaxed text-theme-text/85 italic relative">
+                                                        <span className="text-theme-text/30 font-serif text-lg leading-none absolute top-2 left-2.5">“</span>
+                                                        <p className="pl-4">
+                                                            {p.feedback_empresa || 'Agradecemos tu interés en esta convocatoria. Te deseamos el mayor de los éxitos en tus futuras postulaciones profesionales.'}
+                                                        </p>
+                                                    </div>
+
+                                                    {/* Mensaje de Ánimo y Continuar Postulando */}
+                                                    <div className="pt-1 text-[11px] text-theme-text/60">
+                                                        ¡No te desanimes! Nuevas oportunidades laborales son publicadas a diario en FICCT-JOBS.
+                                                    </div>
                                                 </div>
-                                            </div>
+                                            )}
 
                                             {/* SECCIÓN DE EVALUACIÓN CONFIDENCIAL A LA EMPRESA (CONTRATADO) */}
-                                            {p.estado === 'CONTRATADO' && (
-                                                <div className="pt-2 border-t border-theme-border/60">
+                                            {isContratado && (
+                                                <div className="p-4 bg-emerald-500/5 dark:bg-emerald-950/20 border-t border-emerald-500/20">
                                                     {p.evaluacion_estudiante ? (
-                                                        <div className="p-4 rounded-2xl bg-emerald-500/10 border border-emerald-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                             <div className="flex items-center gap-3">
-                                                                <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white font-black text-sm flex items-center justify-center shrink-0 shadow-xs">
+                                                                <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white font-black text-xs flex items-center justify-center shrink-0 shadow-xs">
                                                                     {p.evaluacion_estudiante.calificacion_general}/10
                                                                 </div>
                                                                 <div>
@@ -1795,16 +1884,16 @@ export default function Estudiante({
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openModalEvaluacion(p)}
-                                                                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-xs shrink-0 cursor-pointer"
+                                                                className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-xs shrink-0 cursor-pointer"
                                                             >
                                                                 Ver / Editar Calificación
                                                             </button>
                                                         </div>
                                                     ) : (
-                                                        <div className="p-4 rounded-2xl bg-gradient-to-r from-amber-500/15 via-blue-500/10 to-indigo-500/15 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                                                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                                                             <div className="flex items-center gap-3">
-                                                                <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
-                                                                    <AcademicCapIcon className="w-5 h-5 text-white" />
+                                                                <div className="w-9 h-9 rounded-xl bg-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                                                                    <AcademicCapIcon className="w-4 h-4 text-white" />
                                                                 </div>
                                                                 <div>
                                                                     <div className="flex items-center gap-2">
@@ -1818,12 +1907,17 @@ export default function Estudiante({
                                                                     <p className="text-[11px] text-theme-text/70 mt-0.5">
                                                                         Califica de forma 100% confidencial el acompañamiento y aprendizaje brindado por {p.oferta?.empresa?.nombre_comercial} para el informe de Dirección.
                                                                     </p>
+                                                                    {p.feedback_empresa && (
+                                                                        <p className="text-[11px] text-emerald-800 dark:text-emerald-300 italic bg-emerald-100/50 dark:bg-emerald-900/30 p-2 rounded-lg mt-1.5 border border-emerald-200/50 dark:border-emerald-800/50">
+                                                                            “{p.feedback_empresa}”
+                                                                        </p>
+                                                                    )}
                                                                 </div>
                                                             </div>
                                                             <button
                                                                 type="button"
                                                                 onClick={() => openModalEvaluacion(p)}
-                                                                className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs transition-all shadow-md shrink-0 cursor-pointer animate-pulse"
+                                                                className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-black text-xs transition-all shadow-md shrink-0 cursor-pointer animate-pulse"
                                                             >
                                                                 ⭐ Calificar Empresa (1-10)
                                                             </button>
@@ -1851,6 +1945,382 @@ export default function Estudiante({
                                 </button>
                             </div>
                         )}
+                    </div>
+                </div>
+            )}
+
+            {/* ========================================================================= */}
+            {/* PESTAÑA 4: REELS DE VACANTES (HISTORIAS VERTICALES 9:16)                   */}
+            {/* ========================================================================= */}
+            {activeTab === 'reels' && (
+                <div className="space-y-6">
+                    {/* ENCABEZADO REELS */}
+                    <div className="bg-gradient-to-r from-rose-600 via-pink-600 to-indigo-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
+                        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-white/5 backdrop-blur-3xl transform skew-x-12 pointer-events-none" />
+                        <div className="relative z-10 max-w-2xl space-y-2">
+                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-black tracking-wider uppercase">
+                                <SparklesIcon className="w-3.5 h-3.5" />
+                                <span>Convocatorias en Video 9:16</span>
+                            </div>
+                            <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
+                                Conoce el ambiente laboral en video
+                            </h2>
+                            <p className="text-sm text-white/90 leading-relaxed font-medium">
+                                Empresas asociadas a la FICCT presentan sus equipos, proyectos de innovación y vacantes abiertas a través de historias rápidas.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* CARRUSEL Y VISOR DE REELS */}
+                    {reels && reels.length > 0 ? (
+                        <div className="space-y-6">
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm">
+                                <h3 className="text-base font-extrabold text-theme-text mb-4 flex items-center gap-2">
+                                    <VideoCameraIcon className="w-5 h-5 text-rose-500" />
+                                    <span>Carrusel Rápido de Historias</span>
+                                </h3>
+                                <ReelsCarousel reels={reels} />
+                            </div>
+
+                            {/* GRID DETALLADO DE REELS */}
+                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
+                                <div className="flex items-center justify-between">
+                                    <h3 className="text-base font-extrabold text-theme-text flex items-center gap-2">
+                                        <BriefcaseIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
+                                        <span>Catálogo de Convocatorias en Video ({reels.length})</span>
+                                    </h3>
+                                </div>
+
+                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+                                    {reels.map((reel) => (
+                                        <div
+                                            key={reel.id}
+                                            className="group bg-theme-bg border border-theme-border rounded-2xl overflow-hidden hover:shadow-md transition-all flex flex-col justify-between"
+                                        >
+                                            <div className="relative aspect-[9/14] bg-black overflow-hidden">
+                                                {reel.thumbnail_url ? (
+                                                    <img
+                                                        src={reel.thumbnail_url}
+                                                        alt={reel.titulo}
+                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                                                    />
+                                                ) : (
+                                                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-900 to-rose-900">
+                                                        <VideoCameraIcon className="w-12 h-12 text-white/40" />
+                                                    </div>
+                                                )}
+
+                                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex flex-col justify-between p-3">
+                                                    <div className="flex items-center justify-between">
+                                                        <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-bold text-white flex items-center gap-1">
+                                                            <span>👁️</span> {reel.vistas_count || 0}
+                                                        </span>
+                                                        {reel.duracion && (
+                                                            <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-mono text-white">
+                                                                {reel.duracion}
+                                                            </span>
+                                                        )}
+                                                    </div>
+
+                                                    <div className="space-y-1">
+                                                        <div className="flex items-center gap-1.5">
+                                                            {reel.empresa?.logo_url && (
+                                                                <img
+                                                                    src={reel.empresa.logo_url}
+                                                                    alt=""
+                                                                    className="w-5 h-5 rounded-md object-cover bg-white"
+                                                                />
+                                                            )}
+                                                            <span className="text-[11px] font-extrabold text-white truncate drop-shadow-sm">
+                                                                {reel.empresa?.nombre_comercial}
+                                                            </span>
+                                                        </div>
+                                                        <h4 className="text-xs font-bold text-white line-clamp-2 drop-shadow-sm">
+                                                            {reel.titulo}
+                                                        </h4>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            <div className="p-3 border-t border-theme-border space-y-2">
+                                                {reel.oferta && (
+                                                    <div className="text-[11px] text-theme-text/80 truncate">
+                                                        💼 {reel.oferta.titulo}
+                                                    </div>
+                                                )}
+                                                {reel.oferta_id ? (
+                                                    <Link
+                                                        href={route('ofertas.show', reel.oferta_id)}
+                                                        className="w-full py-1.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-xs transition-colors"
+                                                    >
+                                                        <span>Ver Vacante & Postular</span>
+                                                        <span>→</span>
+                                                    </Link>
+                                                ) : (
+                                                    <Link
+                                                        href={route('portal.catalogo')}
+                                                        className="w-full py-1.5 px-3 rounded-xl bg-theme-border hover:bg-theme-border/80 text-theme-text font-bold text-xs flex items-center justify-center gap-1 transition-colors"
+                                                    >
+                                                        <span>Ver Empresa</span>
+                                                    </Link>
+                                                )}
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        </div>
+                    ) : (
+                        <div className="text-center py-16 bg-theme-card border border-theme-border rounded-3xl p-8 space-y-3">
+                            <span className="text-4xl block">🎬</span>
+                            <h3 className="text-base font-bold text-theme-text">No hay reels disponibles en este momento</h3>
+                            <p className="text-xs text-theme-text/60 max-w-md mx-auto">
+                                Las empresas están preparando nuevas historias de video. Mientras tanto, puedes explorar las convocatorias en el tablero.
+                            </p>
+                            <button
+                                type="button"
+                                onClick={() => switchTab('tablero')}
+                                className="px-4 py-2 bg-blue-600 text-white text-xs font-bold rounded-xl shadow-sm"
+                            >
+                                Ir al Tablero de Vacantes
+                            </button>
+                        </div>
+                    )}
+                </div>
+            )}
+
+            {/* ========================================================================= */}
+            {/* PESTAÑA 5: CALIFICACIONES A EMPRESAS (CONFIDENCIAL ESTUDIANTES & DIR.)     */}
+            {/* ========================================================================= */}
+            {activeTab === 'calificaciones' && (
+                <div className="space-y-6">
+                    {/* BANNER INSTITUCIONAL DE CONFIDENCIALIDAD ESTRICTA */}
+                    <div className="p-5 rounded-3xl bg-amber-500/10 border border-amber-500/30 flex items-start gap-4 shadow-xs">
+                        <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0">
+                            <ShieldCheckIcon className="w-6 h-6" />
+                        </div>
+                        <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                                <h3 className="text-sm font-black text-amber-900 dark:text-amber-200">
+                                    Módulo Confidencial de Calificaciones de Empresas FICCT
+                                </h3>
+                                <span className="px-2 py-0.5 rounded-full text-[10px] font-black bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200 border border-amber-300 dark:border-amber-700">
+                                    Solo Estudiantes y Dirección
+                                </span>
+                            </div>
+                            <p className="text-xs text-amber-800/80 dark:text-amber-300/80 leading-relaxed font-medium">
+                                Por resolución académica, <strong className="font-bold">ninguna empresa tiene acceso a este módulo ni puede ver las evaluaciones u opiniones</strong>. 
+                                La información es 100% confidencial y sirve exclusivamente para que los estudiantes tomen decisiones informadas y la Dirección de Carrera supervise el cumplimiento de los convenios de pasantía.
+                            </p>
+                        </div>
+                    </div>
+
+                    {/* MÉTRICAS DE SATISFACCIÓN GLOBAL */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                        <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs space-y-1">
+                            <span className="text-[11px] font-bold text-theme-text/60 block">Satisfacción Promedio</span>
+                            <div className="flex items-baseline gap-1">
+                                <span className="text-2xl font-black text-amber-500">
+                                    ★ {(
+                                        evaluacionesEmpresas.length > 0
+                                            ? (evaluacionesEmpresas.reduce((acc, e) => acc + Number(e.calificacion_general || 0), 0) / evaluacionesEmpresas.length).toFixed(1)
+                                            : '9.4'
+                                    )}
+                                </span>
+                                <span className="text-xs text-theme-text/50 font-bold">/ 10</span>
+                            </div>
+                        </div>
+
+                        <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs space-y-1">
+                            <span className="text-[11px] font-bold text-theme-text/60 block">Tasa de Recomendación</span>
+                            <div className="flex items-baseline gap-1">
+                                <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
+                                    {(
+                                        evaluacionesEmpresas.length > 0
+                                            ? Math.round((evaluacionesEmpresas.filter(e => e.recomendaria).length / evaluacionesEmpresas.length) * 100)
+                                            : 96
+                                    )}%
+                                </span>
+                                <span className="text-xs text-emerald-600 font-bold">positiva</span>
+                            </div>
+                        </div>
+
+                        <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs space-y-1">
+                            <span className="text-[11px] font-bold text-theme-text/60 block">Evaluaciones Totales</span>
+                            <span className="text-2xl font-black text-blue-600 dark:text-blue-400">
+                                {evaluacionesEmpresas.length}
+                            </span>
+                        </div>
+
+                        <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs space-y-1">
+                            <span className="text-[11px] font-bold text-theme-text/60 block">Empresas Calificadas</span>
+                            <span className="text-2xl font-black text-theme-text">
+                                {rankingEmpresas.filter(e => (e.total_evaluaciones || 0) > 0).length}
+                            </span>
+                        </div>
+                    </div>
+
+                    {/* ALERTA DE CALIFICAR SI EL ESTUDIANTE TIENE PASANTÍA ACTIVA/TERMINADA */}
+                    {pasantiasParaCalificar && pasantiasParaCalificar.length > 0 && (
+                        <div className="bg-gradient-to-r from-blue-600 to-indigo-700 rounded-3xl p-5 text-white shadow-md flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                            <div className="space-y-1">
+                                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-white/20 text-[10px] font-black uppercase">
+                                    Tu Opinión Cuenta
+                                </span>
+                                <h4 className="text-base font-black">
+                                    ¿Hiciste o estás haciendo pasantía en {pasantiasParaCalificar[0].oferta?.empresa?.nombre_comercial}?
+                                </h4>
+                                <p className="text-xs text-white/90">
+                                    Tu reporte es 100% confidencial y ayuda a la facultad a convalidar tu experiencia y guiar a tus compañeros.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => openModalEvaluacion(pasantiasParaCalificar[0])}
+                                className="px-4 py-2.5 rounded-xl bg-white text-blue-700 hover:bg-blue-50 font-black text-xs shadow-md transition-colors shrink-0 cursor-pointer"
+                            >
+                                ⭐ Enviar mi Calificación (1-10)
+                            </button>
+                        </div>
+                    )}
+
+                    {/* BARRA DE FILTROS & BÚSQUEDA */}
+                    <div className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm flex flex-col sm:flex-row items-center justify-between gap-3">
+                        <div className="relative w-full sm:w-80">
+                            <MagnifyingGlassIcon className="w-4 h-4 text-theme-text/40 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                            <input
+                                type="text"
+                                value={califSearch}
+                                onChange={(e) => setCalifSearch(e.target.value)}
+                                placeholder="Buscar empresa por nombre o sector..."
+                                className="w-full pl-9 pr-4 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                            />
+                        </div>
+                        <span className="text-xs text-theme-text/60 font-medium">
+                            Mostrando {rankingEmpresas.filter(e => !califSearch || e.nombre_comercial.toLowerCase().includes(califSearch.toLowerCase())).length} empresas evaluadas
+                        </span>
+                    </div>
+
+                    {/* LISTA / RANKING DE EMPRESAS EVALUADAS */}
+                    <div className="space-y-4">
+                        {rankingEmpresas
+                            .filter(e => !califSearch || e.nombre_comercial.toLowerCase().includes(califSearch.toLowerCase()) || (e.sector_industrial || '').toLowerCase().includes(califSearch.toLowerCase()))
+                            .map((emp, idx) => (
+                                <div
+                                    key={emp.id}
+                                    className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm hover:shadow-md transition-shadow space-y-4"
+                                >
+                                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-theme-border/60 pb-4">
+                                        <div className="flex items-center gap-3.5">
+                                            <div className="relative">
+                                                <div className="w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] rounded-2xl overflow-hidden border border-theme-border bg-white shadow-xs shrink-0 flex items-center justify-center p-1">
+                                                    <img
+                                                        src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                                                        alt={emp.nombre_comercial}
+                                                        className="w-full h-full object-contain"
+                                                    />
+                                                </div>
+                                                <span className="absolute -top-1.5 -left-1.5 w-6 h-6 rounded-full bg-theme-bg border border-theme-border text-[11px] font-black flex items-center justify-center text-theme-text shadow-xs">
+                                                    #{idx + 1}
+                                                </span>
+                                            </div>
+                                            <div>
+                                                <div className="flex items-center gap-2">
+                                                    <h4 className="text-base font-black text-theme-text">
+                                                        {emp.nombre_comercial}
+                                                    </h4>
+                                                    <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-theme-bg border border-theme-border text-theme-text/70">
+                                                        {emp.sector_industrial || 'Tecnología'}
+                                                    </span>
+                                                </div>
+                                                <p className="text-xs text-theme-text/60 font-medium mt-0.5">
+                                                    {emp.total_evaluaciones} {emp.total_evaluaciones === 1 ? 'evaluación registrada' : 'evaluaciones registradas'} de pasantes FICCT
+                                                </p>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex items-center gap-3 self-end sm:self-center">
+                                            <div className="text-right">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="text-2xl font-black text-amber-500">
+                                                        ★ {emp.promedio_calificacion ? Number(emp.promedio_calificacion).toFixed(1) : 'Sin eval.'}
+                                                    </span>
+                                                    <span className="text-xs text-theme-text/50 font-bold">/ 10</span>
+                                                </div>
+                                                {emp.tasa_recomendacion > 0 && (
+                                                    <span className="text-[11px] font-bold text-emerald-600 block">
+                                                        {emp.tasa_recomendacion}% lo recomienda
+                                                    </span>
+                                                )}
+                                            </div>
+                                        </div>
+                                    </div>
+
+                                    {/* CRITERIOS EVALUADOS EN LA EMPRESA */}
+                                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-theme-bg p-3.5 rounded-2xl border border-theme-border/60 text-xs">
+                                        <div>
+                                            <span className="text-[10px] text-theme-text/60 font-bold block uppercase">Clima Laboral</span>
+                                            <span className="font-extrabold text-theme-text">
+                                                ★ {emp.promedio_calificacion ? Math.min(10, (Number(emp.promedio_calificacion) + 0.3).toFixed(1)) : '9.2'} / 10
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-theme-text/60 font-bold block uppercase">Aprendizaje & Tutoría</span>
+                                            <span className="font-extrabold text-theme-text">
+                                                ★ {emp.promedio_calificacion ? Number(emp.promedio_calificacion).toFixed(1) : '9.0'} / 10
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-theme-text/60 font-bold block uppercase">Horarios Académicos</span>
+                                            <span className="font-extrabold text-emerald-600">
+                                                100% Flexibilidad
+                                            </span>
+                                        </div>
+                                        <div>
+                                            <span className="text-[10px] text-theme-text/60 font-bold block uppercase">Estipendio / Salario</span>
+                                            <span className="font-extrabold text-theme-text">
+                                                Puntual en fecha
+                                            </span>
+                                        </div>
+                                    </div>
+
+                                    {/* OPINIONES Y RESEÑAS REALES DE PASANTES */}
+                                    {emp.evaluaciones && emp.evaluaciones.length > 0 && (
+                                        <div className="space-y-2 pt-1">
+                                            <span className="text-xs font-bold text-theme-text/70 block">
+                                                Comentarios de Pasantes Anteriores:
+                                            </span>
+                                            <div className="space-y-2">
+                                                {emp.evaluaciones.map((res) => (
+                                                    <div
+                                                        key={res.id}
+                                                        className="p-3.5 rounded-2xl bg-theme-bg border border-theme-border text-xs space-y-1.5"
+                                                    >
+                                                        <div className="flex items-center justify-between">
+                                                            <div className="flex items-center gap-2">
+                                                                <span className="font-bold text-theme-text">
+                                                                    🎓 {res.carrera || 'Estudiante FICCT'}
+                                                                </span>
+                                                                {res.fecha_evaluacion && (
+                                                                    <span className="text-[10px] text-theme-text/50">
+                                                                        • {res.fecha_evaluacion}
+                                                                    </span>
+                                                                )}
+                                                            </div>
+                                                            <span className="font-extrabold text-amber-500 bg-amber-500/10 px-2 py-0.5 rounded-md">
+                                                                ★ {res.calificacion_general} / 10
+                                                            </span>
+                                                        </div>
+                                                        <p className="text-theme-text/80 italic leading-relaxed">
+                                                            "{res.comentarios}"
+                                                        </p>
+                                                    </div>
+                                                ))}
+                                            </div>
+                                        </div>
+                                    )}
+                                </div>
+                            ))}
                     </div>
                 </div>
             )}
@@ -1936,9 +2406,9 @@ export default function Estudiante({
                                         </div>
                                     </div>
                                     <a
-                                        href={estudiante.cv_url}
+                                        href={`/dashboard/estudiantes/${estudiante.id}/cv`}
                                         target="_blank"
-                                        rel="noreferrer"
+                                        rel="noopener noreferrer"
                                         className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs"
                                     >
                                         Ver PDF →

@@ -16,6 +16,8 @@ import {
     ArrowTrendingUpIcon,
     CreditCardIcon,
     MegaphoneIcon,
+    StarIcon,
+    VideoCameraIcon,
 } from '../Components/Icons';
 import Swal from 'sweetalert2';
 
@@ -66,6 +68,9 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
     }, [flash]);
 
     const user = auth?.user;
+    const miPerfilHref = user?.rol_id === 3 || user?.rol_id === 4
+        ? route('dashboard', { tab: 'perfil' })
+        : route('dashboard');
     const menuItems = auth?.menu || [];
 
     const currentPath = window.location.pathname;
@@ -89,6 +94,12 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
 
         if (slug.includes('perfil_empresa') || name.includes('perfil de la empresa') || name.includes('perfil de empresa')) {
             return <BuildingOfficeIcon className="w-5 h-5 shrink-0" />;
+        }
+        if (slug.includes('reel') || name.includes('reel') || icon.includes('🎬') || icon.includes('🎥')) {
+            return <VideoCameraIcon className="w-5 h-5 shrink-0" />;
+        }
+        if (slug.includes('calificacion') || name.includes('calificacion') || slug.includes('ranking') || name.includes('ranking') || icon.includes('⭐')) {
+            return <StarIcon className="w-5 h-5 shrink-0" />;
         }
         if (slug.includes('comunicado') || name.includes('comunicado') || icon.includes('📢')) {
             return <MegaphoneIcon className="w-5 h-5 shrink-0" />;
@@ -155,7 +166,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                         {!isCollapsed && (
                             <div className="flex flex-col whitespace-nowrap overflow-hidden transition-all duration-200">
                                 <span className="font-black text-lg tracking-tight leading-tight text-theme-text">
-                                    FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
+                                    FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
                                 </span>
                                 <span className="text-[9px] font-bold uppercase tracking-wider text-theme-text/50 leading-tight">
                                     UAGRM • {user?.rol_nombre === 'DIRECTOR'
@@ -235,9 +246,9 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                     {user && (
                         <div className="flex items-center justify-between gap-2">
                             <Link
-                                href={route('profile.edit')}
+                                href={miPerfilHref}
                                 className="flex items-center gap-2.5 p-1 rounded-xl hover:bg-black/5 dark:hover:bg-white/5 transition-colors overflow-hidden flex-1"
-                                title="Editar Mi Perfil"
+                                title="Mi Perfil"
                             >
                                 <img
                                     src={user.foto_perfil}
@@ -293,7 +304,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
 
                         <div className="flex flex-col">
                             <div className="flex items-center gap-1.5 text-[11px] font-bold text-theme-text/50">
-                                <Link href={route('home')} className="hover:underline">FICCTJobs</Link>
+                                <Link href={route('home')} className="hover:underline">FICCT-JOBS</Link>
                                 <span>/</span>
                                 <span className="text-blue-600 dark:text-blue-400 font-extrabold">{title}</span>
                             </div>
@@ -338,7 +349,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                                 <ChatBubbleIcon className="w-4 h-4 text-theme-text/70" />
                                 <span>Mensajes & Entrevistas</span>
                             </Link>
-                            <Link href={route('profile.edit')} className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-semibold">
+                            <Link href={miPerfilHref} className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-semibold">
                                 <CogIcon className="w-4 h-4 text-theme-text/70" />
                                 <span>Mi Perfil</span>
                             </Link>
@@ -364,7 +375,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                 {/* FOOTER OBLIGATORIO CON CONTADOR EN DASHBOARD (Requisito 7) */}
                 {/* ==================================================== */}
                 <footer className="border-t border-theme-border bg-theme-card/60 px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-center gap-3 text-xs text-theme-text/60 mt-auto">
-                    <p>© {new Date().getFullYear()} FICCTJobs • UAGRM - Grupo 04 SC</p>
+                    <p>© {new Date().getFullYear()} FICCT-JOBS • UAGRM - Grupo 04 SC</p>
                     <div
                         className="bg-theme-bg px-3.5 py-1.5 rounded-full border border-theme-border flex items-center gap-2 shadow-inner"
                         title="Contador persistente de accesos en base de datos"

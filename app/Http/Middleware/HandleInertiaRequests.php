@@ -201,21 +201,46 @@ class HandleInertiaRequests extends Middleware
 
                     $cambiosEstado = \App\Models\Postulacion::with('oferta.empresa')
                         ->where('estudiante_id', $estudiante->id)
-                        ->whereIn('estado', ['ENTREVISTA', 'CONTRATADO', 'PRESELECCIONADO'])
+                        ->whereIn('estado', ['ENTREVISTA', 'CONTRATADO', 'PRESELECCIONADO', 'NO_SELECCIONADO'])
                         ->latest('updated_at')
-                        ->limit(3)
+                        ->limit(5)
                         ->get();
 
                     foreach ($cambiosEstado as $ce) {
-                        $notificaciones[] = [
-                            'id' => 'post_av_' . $ce->id,
-                            'tipo' => 'AVANCE_POSTULACION',
-                            'titulo' => "Postulación en {$ce->estado}",
-                            'mensaje' => "Tu candidatura para '{$ce->oferta?->titulo}' con {$ce->oferta?->empresa?->nombre_comercial} está en etapa {$ce->estado}.",
-                            'ruta' => route('dashboard'),
-                            'icono' => '🚀',
-                            'urgente' => false,
-                        ];
+                        $empresaNombre = $ce->oferta?->empresa?->nombre_comercial ?: 'La empresa';
+                        $ofertaTitulo = $ce->oferta?->titulo ?: 'la vacante';
+
+                        if ($ce->estado === 'NO_SELECCIONADO') {
+                            $notificaciones[] = [
+                                'id' => 'post_rej_' . $ce->id,
+                                'tipo' => 'POSTULACION_RECHAZADA',
+                                'titulo' => 'Proceso de selección finalizado',
+                                'mensaje' => "{$empresaNombre} ha concluido la evaluación para '{$ofertaTitulo}'. Revisa el motivo y las sugerencias en tu panel.",
+                                'ruta' => route('dashboard', ['tab' => 'postulaciones']),
+                                'icono' => '📋',
+                                'urgente' => false,
+                            ];
+                        } elseif ($ce->estado === 'CONTRATADO') {
+                            $notificaciones[] = [
+                                'id' => 'post_sel_' . $ce->id,
+                                'tipo' => 'POSTULACION_CONTRATADA',
+                                'titulo' => "¡Felicidades! Fuiste seleccionado en {$empresaNombre}",
+                                'mensaje' => "Has sido contratado para '{$ofertaTitulo}'. ¡Mucho éxito en tu pasantía laboral!",
+                                'ruta' => route('dashboard', ['tab' => 'postulaciones']),
+                                'icono' => '🎉',
+                                'urgente' => true,
+                            ];
+                        } else {
+                            $notificaciones[] = [
+                                'id' => 'post_av_' . $ce->id,
+                                'tipo' => 'AVANCE_POSTULACION',
+                                'titulo' => "Postulación en {$ce->estado}",
+                                'mensaje' => "Tu candidatura para '{$ofertaTitulo}' con {$empresaNombre} avanzó a etapa {$ce->estado}.",
+                                'ruta' => route('dashboard', ['tab' => 'postulaciones']),
+                                'icono' => '🚀',
+                                'urgente' => false,
+                            ];
+                        }
                     }
                 }
             }

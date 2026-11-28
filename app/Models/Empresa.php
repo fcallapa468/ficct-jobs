@@ -78,4 +78,9 @@ class Empresa extends Model
     {
         return $this->hasMany(ReelOferta::class, 'empresa_id');
     }
+
+    public function evaluaciones()
+    {
+        return $this->hasMany(EvaluacionPasantia::class, 'empresa_id');
+    }
 }

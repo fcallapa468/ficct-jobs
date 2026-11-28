@@ -24,16 +24,22 @@ class Postulacion extends Model
         'renovada',
         'renovacion_conteo',
         'alerta_evaluacion_enviada',
+        'motivo_cierre',
+        'feedback_empresa',
+        'fecha_cierre_proceso',
+        'chat_bloqueado',
     ];
 
     protected $casts = [
         'fecha_postulacion' => 'date',
         'fecha_inicio_pasantia' => 'date',
         'fecha_fin_pasantia' => 'date',
+        'fecha_cierre_proceso' => 'datetime',
         'duracion_meses' => 'integer',
         'renovada' => 'boolean',
         'renovacion_conteo' => 'integer',
         'alerta_evaluacion_enviada' => 'boolean',
+        'chat_bloqueado' => 'boolean',
     ];
 
     public function estudiante()

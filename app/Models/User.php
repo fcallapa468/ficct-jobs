@@ -106,6 +106,11 @@ class User extends Authenticatable
         return $this->belongsToMany(Empresa::class, 'empresa_seguidores', 'user_id', 'empresa_id')->withTimestamps();
     }
 
+    public function isAdmin(): bool
+    {
+        return $this->rol_id === 1 || $this->rol_id === 2;
+    }
+
     public function isDirector(): bool
     {
         return $this->rol_id === 1;

@@ -58,6 +58,7 @@ Route::middleware(['auth'])->group(function () {
 
     // Gestión de vacantes por empresas
     Route::post('/dashboard/ofertas', [DashboardController::class, 'storeOferta'])->name('dashboard.ofertas.store');
+    Route::match(['put', 'patch', 'post'], '/dashboard/ofertas/{id}', [DashboardController::class, 'updateOferta'])->name('dashboard.ofertas.update');
     Route::patch('/dashboard/ofertas/{id}/estado', [DashboardController::class, 'cambiarEstadoOferta'])->name('dashboard.ofertas.estado');
     Route::post('/dashboard/empresa/perfil-usuario', [DashboardController::class, 'actualizarPerfilUsuarioEmpresa'])->name('dashboard.empresa.perfil_usuario');
     Route::post('/dashboard/empresa/perfil-empresa', [DashboardController::class, 'actualizarPerfilEmpresa'])->name('dashboard.empresa.perfil_empresa');
@@ -70,12 +71,15 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/postulaciones/{id}/renovar', [DashboardController::class, 'renovarPasantia'])->name('dashboard.postulaciones.renovar');
     Route::post('/dashboard/postulaciones/{id}/entrevista', [DashboardController::class, 'agendarEntrevista'])->name('dashboard.postulaciones.entrevista');
     Route::post('/dashboard/evaluaciones', [DashboardController::class, 'guardarEvaluacion'])->name('dashboard.evaluaciones.guardar');
+    Route::get('/dashboard/postulaciones/{id}/cv', [DashboardController::class, 'descargarCvPostulacion'])->name('dashboard.postulaciones.cv');
+    Route::get('/dashboard/estudiantes/{id}/cv', [DashboardController::class, 'descargarCvEstudiante'])->name('dashboard.estudiantes.cv');
 
     // Moderación y Control Institucional (Director y Secretaría)
     Route::post('/dashboard/ofertas/{id}/moderar', [DashboardController::class, 'moderarOferta'])->name('dashboard.ofertas.moderar');
     Route::post('/dashboard/empresas/{id}/verificar', [DashboardController::class, 'toggleVerificarEmpresa'])->name('dashboard.empresas.verificar');
     Route::post('/dashboard/empresas/{id}/moderar', [DashboardController::class, 'moderarEmpresa'])->name('dashboard.empresas.moderar');
     Route::patch('/dashboard/citas/{id}/estado', [DashboardController::class, 'actualizarEstadoCita'])->name('dashboard.citas.estado');
+    Route::post('/dashboard/estudiantes/{id}/validar-cv', [DashboardController::class, 'validarCvEstudiante'])->name('dashboard.estudiantes.validar_cv');
 
     // Gestión de Comunicados y Banners de Portada (Director y Secretaría)
     Route::post('/dashboard/comunicados', [DashboardController::class, 'storeComunicado'])->name('dashboard.comunicados.store');
@@ -88,6 +92,7 @@ Route::middleware(['auth'])->group(function () {
     Route::get('/chat/{postulacionId}', [ChatController::class, 'show'])->name('chat.show');
     Route::post('/chat/{postulacionId}/mensaje', [ChatController::class, 'store'])->name('chat.store');
     Route::post('/chat/{postulacionId}/meet', [ChatController::class, 'generarMeet'])->name('chat.meet');
+    Route::post('/chat/{postulacionId}/toggle-bloqueo', [ChatController::class, 'toggleBloqueo'])->name('chat.toggle-bloqueo');
 
     // Chat Institucional Directo (Director - Empresa)
     Route::get('/chat/directo/{userId}', [ChatController::class, 'showDirecto'])->name('chat.directo');

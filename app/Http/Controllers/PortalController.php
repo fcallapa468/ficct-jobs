@@ -87,6 +87,15 @@ class PortalController extends Controller
      */
     public function ofertas(Request $request)
     {
+        // Si el usuario ya está autenticado, llevarlo directamente al Tablero de Empleos del Dashboard
+        if (auth()->check()) {
+            $params = ['tab' => 'tablero'];
+            if ($request->filled('q')) {
+                $params['q'] = $request->input('q');
+            }
+            return redirect()->route('dashboard', $params);
+        }
+
         $query = Oferta::with(['empresa', 'area', 'habilidades'])
             ->withCount(['postulaciones as contratados_count' => function ($q) {
                 $q->where('estado', 'CONTRATADO');
@@ -320,8 +329,35 @@ class PortalController extends Controller
             );
         }
 
+        $user = auth()->user();
+        $esAutoridad = $user && ($user->isAdmin() || $user->isDirector() || $user->isSecretaria() || $user->rol_id === 1 || $user->rol_id === 2);
+
+        $historial = [];
+        if ($esAutoridad) {
+            $historial = $estudiante->postulaciones()
+                ->with(['oferta.empresa', 'evaluacionEmpresa'])
+                ->latest()
+                ->get()
+                ->map(fn ($p) => [
+                    'id' => $p->id,
+                    'oferta_id' => $p->oferta_id,
+                    'oferta' => $p->oferta?->titulo ?? 'Convocatoria Laboral',
+                    'empresa' => $p->oferta?->empresa?->nombre_comercial ?? 'Empresa Registrada',
+                    'empresa_logo' => $p->oferta?->empresa?->logo,
+                    'estado' => $p->estado,
+                    'fecha' => $p->created_at ? $p->created_at->format('d/m/Y') : ($p->fecha_postulacion ?? '-'),
+                    'evaluacion' => $p->evaluacionEmpresa ? [
+                        'calificacion' => $p->evaluacionEmpresa->calificacion_general,
+                        'comentarios' => $p->evaluacionEmpresa->comentarios,
+                        'recomendaria' => $p->evaluacionEmpresa->recomendaria,
+                        'fecha' => $p->evaluacionEmpresa->fecha_evaluacion ? \Carbon\Carbon::parse($p->evaluacionEmpresa->fecha_evaluacion)->format('d/m/Y') : null,
+                    ] : null,
+                ]);
+        }
+
         return Inertia::render('Portal/PerfilEstudiante', [
             'estudiante' => $estudiante,
+            'historial_postulaciones' => $historial,
         ]);
     }
 
@@ -382,11 +418,16 @@ class PortalController extends Controller
             'cv_adjunto_url.url' => 'El enlace del CV debe ser una URL válida (Google Drive, LinkedIn o enlace web).',
         ]);
 
+        $cvUrlToSave = $validated['cv_adjunto_url'] ?? $estudiante->cv_url;
+        if ($cvUrlToSave && (str_contains($cvUrlToSave, '/dashboard') || str_contains($cvUrlToSave, 'tab='))) {
+            $cvUrlToSave = $estudiante->cv_url;
+        }
+
         $postulacion = Postulacion::create([
             'estudiante_id' => $estudiante->id,
             'oferta_id' => $oferta->id,
             'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
-            'cv_adjunto_url' => $validated['cv_adjunto_url'] ?? $estudiante->cv_url,
+            'cv_adjunto_url' => $cvUrlToSave,
             'estado' => 'POSTULADO',
             'fecha_postulacion' => now(),
         ]);
@@ -401,7 +442,7 @@ class PortalController extends Controller
 
         BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Postulación a oferta #{$oferta->id} - {$oferta->titulo}");
 
-        return back()->with('success', '¡Postulación enviada exitosamente! La empresa revisará tu perfil a la brevedad.');
+        return back()->with('success', '¡Postulación registrada exitosamente! Tu postulación y CV ingresan a revisión institucional de Secretaría y Dirección de Carrera para otorgar el Visto Bueno Oficial.');
     }
 
     /**

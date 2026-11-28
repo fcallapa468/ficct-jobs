@@ -84,7 +84,7 @@ export default function AppLayout({ children }) {
                                 className="w-10 h-10 object-contain shrink-0 group-hover:scale-105 transition-transform drop-shadow-xs"
                             />
                             <span className="text-2xl font-black tracking-tight leading-none text-theme-text">
-                                FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
+                                FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
                             </span>
                         </Link>
                     </div>
@@ -159,7 +159,7 @@ export default function AppLayout({ children }) {
                                             <ChatBubbleIcon className="w-4 h-4 text-theme-text/70" />
                                             <span>Mensajes & Entrevistas</span>
                                         </Link>
-                                        <Link href={route('profile.edit')} className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-semibold">
+                                        <Link href={route('dashboard', { tab: 'perfil' })} className="flex items-center gap-2 w-full px-4 py-2 text-left text-xs text-theme-text hover:bg-black/5 dark:hover:bg-white/5 font-semibold">
                                             <CogIcon className="w-4 h-4 text-theme-text/70" />
                                             <span>Mi Perfil</span>
                                         </Link>
@@ -231,7 +231,7 @@ export default function AppLayout({ children }) {
                             ) : (
                                 <>
                                     <Link href={route('dashboard')} className="p-2 rounded-md hover:bg-black/5 font-semibold text-sm">Panel de Control</Link>
-                                    <Link href={route('profile.edit')} className="p-2 rounded-md hover:bg-black/5 font-semibold text-sm">Mi Perfil</Link>
+                                    <Link href={route('dashboard', { tab: 'perfil' })} className="p-2 rounded-md hover:bg-black/5 font-semibold text-sm">Mi Perfil</Link>
                                     <Link href={route('logout')} method="post" as="button" className="w-full text-left p-2 rounded-md text-red-600 font-bold text-sm">
                                         Cerrar Sesión
                                     </Link>
@@ -263,7 +263,7 @@ export default function AppLayout({ children }) {
                                     className="w-9 h-9 object-contain drop-shadow-xs"
                                 />
                                 <h3 className="text-xl font-black text-white">
-                                    FICCT<span className="text-blue-400">Jobs</span>
+                                    FICCT<span className="text-blue-400">-JOBS</span>
                                 </h3>
                             </div>
                             <p className="text-sm text-gray-400 max-w-md leading-relaxed">
@@ -305,7 +305,7 @@ export default function AppLayout({ children }) {
 
                     {/* Créditos y Contador de Visitas Persistente en Footer */}
                     <div className="mt-8 pt-6 border-t border-gray-800 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-gray-400">
-                        <p>© {new Date().getFullYear()} FICCTJobs • UAGRM - Grupo 04 SC</p>
+                        <p>© {new Date().getFullYear()} FICCT-JOBS • UAGRM - Grupo 04 SC</p>
                         
                         {/* Píldora del Contador de Visitas Persistente (Requisito 7) */}
                         <div

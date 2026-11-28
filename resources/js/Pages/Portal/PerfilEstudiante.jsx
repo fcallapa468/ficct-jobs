@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Head, Link, usePage } from '@inertiajs/react';
+﻿import React, { useState } from 'react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import {
     AcademicCapIcon,
@@ -14,7 +14,7 @@ import {
 } from '../../Components/Icons';
 import Swal from 'sweetalert2';
 
-export default function PerfilEstudiante({ estudiante }) {
+export default function PerfilEstudiante({ estudiante, historial_postulaciones = [] }) {
     const { auth } = usePage().props;
     const [copied, setCopied] = useState(false);
 
@@ -22,6 +22,74 @@ export default function PerfilEstudiante({ estudiante }) {
     const habilidades = estudiante?.habilidades || [];
     const isEmpresa = auth?.user?.rol_nombre === 'EMPRESA' || auth?.user?.rol_id === 4;
     const isOwner = auth?.user?.id === user?.id;
+    const isAdmin = auth?.user?.rol_id === 1 || auth?.user?.rol_id === 2 || auth?.user?.rol_nombre === 'DIRECTOR' || auth?.user?.rol_nombre === 'SECRETARIA' || auth?.user?.rol_nombre === 'ADMIN';
+
+    const handleValidarCv = (accion) => {
+        if (accion === 'APROBAR') {
+            Swal.fire({
+                title: '¿Otorgar Visto Bueno Oficial?',
+                text: 'El CV en PDF de este estudiante quedará aprobado institucionalmente y habilitado para que las empresas empleadoras lo vean en sus postulaciones.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonColor: '#10b981',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: '✓ Sí, Otorgar Visto Bueno',
+                cancelButtonText: 'Cancelar',
+            }).then((res) => {
+                if (res.isConfirmed) {
+                    router.post(route('dashboard.estudiantes.validar_cv', estudiante.id), {
+                        accion: 'APROBAR',
+                    }, {
+                        preserveScroll: true,
+                        onSuccess: () => {
+                            Swal.fire({
+                                title: '¡Visto Bueno Otorgado!',
+                                text: 'El CV ha sido aprobado oficialmente y ya está disponible para las empresas.',
+                                icon: 'success',
+                                timer: 2000,
+                                showConfirmButton: false,
+                            });
+                        },
+                    });
+                }
+            });
+        } else {
+            Swal.fire({
+                title: 'Observar Curriculum Vitae',
+                text: 'Ingresa las observaciones o correcciones académicas requeridas en el CV del estudiante:',
+                input: 'textarea',
+                inputPlaceholder: 'Ej: El CV no especifica carrera ni materias aprobadas, o el documento está desactualizado...',
+                showCancelButton: true,
+                confirmButtonColor: '#f59e0b',
+                cancelButtonColor: '#64748b',
+                confirmButtonText: 'Registrar Observación',
+                cancelButtonText: 'Cancelar',
+                inputValidator: (value) => {
+                    if (!value || !value.trim()) {
+                        return 'Debes ingresar el motivo de la observación.';
+                    }
+                },
+            }).then((res) => {
+                if (res.isConfirmed && res.value) {
+                    router.post(route('dashboard.estudiantes.validar_cv', estudiante.id), {
+                        accion: 'OBSERVAR',
+                        observaciones: res.value.trim(),
+                    }, {
+                        preserveScroll: true,
+                        onSuccess: () => {
+                            Swal.fire({
+                                title: '¡Observación Registrada!',
+                                text: 'Se ha registrado la observación y se notificará al estudiante.',
+                                icon: 'warning',
+                                timer: 2000,
+                                showConfirmButton: false,
+                            });
+                        },
+                    });
+                }
+            });
+        }
+    };
 
     const copyProfileLink = () => {
         navigator.clipboard.writeText(window.location.href);
@@ -40,11 +108,15 @@ export default function PerfilEstudiante({ estudiante }) {
 
     return (
         <AppLayout>
-            <Head title={`Perfil de ${user.name || 'Estudiante'} - FICCTJobs`} />
+            <Head title={`Perfil de ${user.name || 'Estudiante'} - FICCT-JOBS`} />
 
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
                 {/* Breadcrumbs */}
                 <div className="flex items-center gap-2 text-xs text-theme-text/60">
+                    <Link href={route('dashboard')} className="text-blue-600 dark:text-blue-400 font-bold hover:underline">
+                        ← Panel de Control
+                    </Link>
+                    <span>/</span>
                     <Link href={route('home')} className="hover:underline">Inicio</Link>
                     <span>/</span>
                     <span className="text-theme-text font-bold">Perfil Universitario</span>
@@ -109,7 +181,7 @@ export default function PerfilEstudiante({ estudiante }) {
 
                                 {estudiante.cv_url && (
                                     <a
-                                        href={estudiante.cv_url}
+                                        href={`/dashboard/estudiantes/${estudiante.id}/cv`}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
@@ -154,6 +226,116 @@ export default function PerfilEstudiante({ estudiante }) {
                         </div>
                     </div>
                 </div>
+
+                {/* FILTRO INSTITUCIONAL: REVISIÓN Y VISTO BUENO DE CV (DIRECCIÓN / SECRETARÍA) */}
+                {isAdmin && (
+                    <div className="bg-theme-card border-2 border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-theme-border/60">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg shrink-0">
+                                    🏛️
+                                </div>
+                                <div>
+                                    <h2 className="text-sm font-black text-theme-text uppercase tracking-wider">
+                                        Filtro Institucional: Revisión de Currículum Vitae
+                                    </h2>
+                                    <p className="text-[11px] text-theme-text/60">
+                                        Dirección y Secretaría de Carrera: otorgar visto bueno oficial para habilitar postulaciones a empresas
+                                    </p>
+                                </div>
+                            </div>
+
+                            <div>
+                                {estudiante.cv_estado === 'APROBADO' ? (
+                                    <span className="px-3.5 py-1.5 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/70 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 flex items-center gap-1.5 shadow-xs">
+                                        <span>✓ CV Aprobado Oficialmente</span>
+                                    </span>
+                                ) : estudiante.cv_estado === 'OBSERVADO' ? (
+                                    <span className="px-3.5 py-1.5 rounded-full text-xs font-black bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-300 dark:border-amber-800 flex items-center gap-1.5 shadow-xs">
+                                        <span>⚠️ CV Con Observaciones</span>
+                                    </span>
+                                ) : estudiante.cv_url ? (
+                                    <span className="px-3.5 py-1.5 rounded-full text-xs font-black bg-blue-100 text-blue-800 dark:bg-blue-950/70 dark:text-blue-300 border border-blue-300 dark:border-blue-800 flex items-center gap-1.5 animate-pulse shadow-xs">
+                                        <span>⏳ Pendiente de Aprobación</span>
+                                    </span>
+                                ) : (
+                                    <span className="px-3.5 py-1.5 rounded-full text-xs font-bold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">
+                                        Sin CV Cargado
+                                    </span>
+                                )}
+                            </div>
+                        </div>
+
+                        {estudiante.cv_observaciones && (
+                            <div className="p-3.5 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs text-amber-900 dark:text-amber-200">
+                                <strong className="block text-[11px] font-bold">Observación registrada para el estudiante:</strong>
+                                <p className="mt-0.5">{estudiante.cv_observaciones}</p>
+                            </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                            {estudiante.cv_url ? (
+                                <a
+                                    href={`/dashboard/estudiantes/${estudiante.id}/cv`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2 transition-colors shadow-xs"
+                                >
+                                    <DocumentTextIcon className="w-4 h-4" />
+                                    <span>Visualizar CV Oficial (PDF)</span>
+                                </a>
+                            ) : (
+                                <span className="text-xs text-theme-text/50 italic">
+                                    El alumno aún no ha subido su archivo de CV.
+                                </span>
+                            )}
+
+                            <div className="flex items-center gap-2">
+                                {estudiante.cv_url && estudiante.cv_estado !== 'APROBADO' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleValidarCv('APROBAR')}
+                                        className="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                                    >
+                                        <span>✓ Otorgar Visto Bueno</span>
+                                    </button>
+                                )}
+                                {estudiante.cv_url && estudiante.cv_estado !== 'OBSERVADO' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleValidarCv('OBSERVAR')}
+                                        className="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs cursor-pointer"
+                                    >
+                                        <span>⚠️ Observar CV</span>
+                                    </button>
+                                )}
+                                {estudiante.cv_estado === 'APROBADO' && (
+                                    <button
+                                        type="button"
+                                        onClick={() => handleValidarCv('OBSERVAR')}
+                                        className="px-3 py-1.5 rounded-xl border border-amber-300 dark:border-amber-800 text-amber-600 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/30 font-bold text-xs transition-all cursor-pointer"
+                                        title="Re-observar si se requiere corrección"
+                                    >
+                                        <span>Re-observar CV</span>
+                                    </button>
+                                )}
+                            </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* AVISO DE OBSERVACIÓN PARA EL ESTUDIANTE */}
+                {isOwner && estudiante.cv_estado === 'OBSERVADO' && estudiante.cv_observaciones && (
+                    <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-xs text-amber-900 dark:text-amber-200 space-y-1">
+                        <strong className="font-bold flex items-center gap-1.5 text-sm">
+                            <span>⚠️</span> Observaciones de Dirección / Secretaría de Carrera
+                        </strong>
+                        <p>{estudiante.cv_observaciones}</p>
+                        <p className="text-[11px] text-amber-700 dark:text-amber-400 pt-1">
+                            Por favor, ingresa a la pestaña "Mi Perfil" para corregir tu información o actualizar tu PDF y solicitar una nueva revisión.
+                        </p>
+                    </div>
+                )}
 
                 {/* GRID DE DETALLES: 2 COLUMNAS */}
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
@@ -284,6 +466,97 @@ export default function PerfilEstudiante({ estudiante }) {
                         </div>
                     </div>
                 </div>
+
+                {/* HISTORIAL COMPLETO DE POSTULACIONES DEL ESTUDIANTE (EXCLUSIVO PARA DIRECTOR Y SECRETARÍA) */}
+                {isAdmin && (
+                    <div className="bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-7 shadow-xs space-y-4">
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-theme-border/60">
+                            <div className="flex items-center gap-2.5">
+                                <div className="w-8 h-8 rounded-xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                    <BriefcaseIcon className="w-4 h-4" />
+                                </div>
+                                <div>
+                                    <h2 className="text-sm font-black text-theme-text uppercase tracking-wider">
+                                        Historial de Postulaciones y Convocatorias
+                                    </h2>
+                                    <p className="text-[11px] text-theme-text/60">
+                                        Seguimiento confidencial de procesos de selección y pasantías registradas por el postulante
+                                    </p>
+                                </div>
+                            </div>
+                            <span className="text-xs font-bold px-3 py-1 rounded-full bg-theme-bg border border-theme-border text-theme-text/70 w-fit">
+                                {historial_postulaciones.length} postulación{historial_postulaciones.length !== 1 ? 'es' : ''}
+                            </span>
+                        </div>
+
+                        {historial_postulaciones.length > 0 ? (
+                            <div className="divide-y divide-theme-border/60">
+                                {historial_postulaciones.map((h) => (
+                                    <div key={h.id} className="py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs hover:bg-theme-bg/30 px-2 rounded-xl transition-colors">
+                                        <div className="flex items-start gap-3">
+                                            {h.empresa_logo ? (
+                                                <img
+                                                    src={h.empresa_logo}
+                                                    alt={h.empresa}
+                                                    className="w-10 h-10 rounded-xl object-contain border border-theme-border bg-theme-bg p-1 shrink-0"
+                                                />
+                                            ) : (
+                                                <div className="w-10 h-10 rounded-xl bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-900 flex items-center justify-center font-black text-blue-600 shrink-0 text-sm">
+                                                    {h.empresa?.charAt(0) || 'E'}
+                                                </div>
+                                            )}
+                                            <div>
+                                                <h3 className="font-extrabold text-sm text-theme-text">
+                                                    {h.oferta}
+                                                </h3>
+                                                <div className="flex flex-wrap items-center gap-2 mt-1 text-[11px] text-theme-text/60">
+                                                    <span className="font-semibold text-blue-600 dark:text-blue-400 flex items-center gap-1">
+                                                        <BuildingOfficeIcon className="w-3.5 h-3.5" />
+                                                        {h.empresa}
+                                                    </span>
+                                                    <span>•</span>
+                                                    <span className="flex items-center gap-1">
+                                                        <ClockIcon className="w-3.5 h-3.5 text-slate-400" />
+                                                        Postulado: {h.fecha}
+                                                    </span>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="flex flex-wrap items-center gap-2 self-start md:self-center">
+                                            {h.evaluacion && (
+                                                <div className="px-2.5 py-1 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 text-[11px] font-bold">
+                                                    <span>⭐ {h.evaluacion.calificacion}/10 Evaluado</span>
+                                                    {h.evaluacion.comentarios && (
+                                                        <span className="block text-[10px] text-emerald-600/80 italic font-normal max-w-xs truncate">
+                                                            "{h.evaluacion.comentarios}"
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            )}
+
+                                            <span className={`px-3 py-1 rounded-full text-[10px] font-black uppercase tracking-wider ${
+                                                h.estado === 'CONTRATADO'
+                                                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800'
+                                                : h.estado === 'NO_SELECCIONADO'
+                                                ? 'bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                                                : h.estado === 'PRESELECCIONADO'
+                                                ? 'bg-purple-50 text-purple-700 dark:bg-purple-950/40 dark:text-purple-300 border border-purple-200 dark:border-purple-800'
+                                                : 'bg-blue-50 text-blue-700 dark:bg-blue-950/40 dark:text-blue-300 border border-blue-200 dark:border-blue-800'
+                                            }`}>
+                                                {h.estado === 'CONTRATADO' ? '✓ Pasantía / Contratado' : h.estado}
+                                            </span>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        ) : (
+                            <div className="py-6 text-center text-xs text-theme-text/50 italic">
+                                El estudiante aún no registra postulaciones en convocatorias laborales.
+                            </div>
+                        )}
+                    </div>
+                )}
             </div>
         </AppLayout>
     );

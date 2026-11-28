@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
 import {
@@ -53,7 +53,7 @@ export default function Empresas({ stats = {} }) {
 
     return (
         <div className="min-h-screen flex flex-col bg-theme-bg text-theme-text transition-colors duration-300 font-sans">
-            <Head title="Portal para Empresas y Reclutadores - FICCTJobs" />
+            <Head title="Portal para Empresas y Reclutadores - FICCT-JOBS" />
 
             {/* ========================================================= */}
             {/* TOP BAR / HEADER (ESTILO FORMAL Y SOBRIO) */}
@@ -586,7 +586,7 @@ export default function Empresas({ stats = {} }) {
             <footer className="bg-gray-900 text-gray-400 py-8 text-center text-xs border-t border-gray-800">
                 <div className="max-w-7xl mx-auto px-4">
                     <p className="font-semibold text-gray-300">
-                        FICCTJobs • Coordinación Institucional y Empleabilidad • 4 Carreras FICCT UAGRM
+                        FICCT-JOBS • Coordinación Institucional y Empleabilidad • 4 Carreras FICCT UAGRM
                     </p>
                     <p className="mt-1 text-gray-500">
                         Dirección de Carrera & Prácticas Preprofesionales. Todos los derechos reservados.

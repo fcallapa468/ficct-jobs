@@ -4,7 +4,7 @@
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
 
-        <title inertia>{{ config('app.name', 'FICCTJobs') }}</title>
+        <title inertia>{{ config('app.name', 'FICCT-JOBS') }}</title>
         <link rel="icon" type="image/png" href="/images/logo/ficct.png">
 
         <!-- Fonts -->

@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Head, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '@/Components/AudienceSwitcher';
 
@@ -16,7 +16,7 @@ export default function ConfirmPassword() {
 
     return (
         <div className="min-h-screen bg-theme-bg flex flex-col justify-center items-center p-4">
-            <Head title="Confirmar Contraseña - FICCTJobs" />
+            <Head title="Confirmar Contraseña - FICCT-JOBS" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

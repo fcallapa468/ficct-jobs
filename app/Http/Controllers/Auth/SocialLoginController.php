@@ -74,7 +74,7 @@ class SocialLoginController extends Controller
                 }
                 Auth::login($user, true);
                 BitacoraAcceso::registrar($user->id, 'LOGIN_GOOGLE', 'Inicio de sesión con cuenta de Google: ' . $user->email);
-                return redirect()->route('dashboard')->with('success', '¡Bienvenido de nuevo a FICCTJobs!');
+                return redirect()->route('dashboard')->with('success', '¡Bienvenido de nuevo a FICCT-JOBS!');
             } else {
                 // Nuevo estudiante registrado con Google SSO
                 $newUser = User::create([
@@ -100,7 +100,7 @@ class SocialLoginController extends Controller
                 BitacoraAcceso::registrar($newUser->id, 'REGISTRO_GOOGLE', 'Registro automático de cuenta vía Google SSO');
 
                 Auth::login($newUser, true);
-                return redirect()->route('dashboard')->with('success', '¡Bienvenido a FICCTJobs! Tu cuenta institucional de Google fue vinculada con éxito.');
+                return redirect()->route('dashboard')->with('success', '¡Bienvenido a FICCT-JOBS! Tu cuenta institucional de Google fue vinculada con éxito.');
             }
         } catch (Exception $e) {
             return redirect()->route('login')->with('error', 'Error al autenticar con ' . ucfirst($provider) . ': ' . $e->getMessage());

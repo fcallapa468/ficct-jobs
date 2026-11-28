@@ -33,7 +33,26 @@ class Estudiante extends Model
         'estado_busqueda',
         'genero',
         'idiomas',
+        'cv_estado',
+        'cv_observaciones',
+        'cv_validado_por',
+        'cv_validado_at',
     ];
+
+    public function validador()
+    {
+        return $this->belongsTo(User::class, 'cv_validado_por');
+    }
+
+    public function isCvAprobado(): bool
+    {
+        return $this->cv_estado === 'APROBADO';
+    }
+
+    public function isCvPendiente(): bool
+    {
+        return $this->cv_estado === 'PENDIENTE';
+    }
 
     public function user()
     {

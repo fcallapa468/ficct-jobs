@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+﻿import React, { useState } from 'react';
 import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
 import {
@@ -76,6 +76,9 @@ export default function DetalleOferta({
     const isEstudiante = user?.rol_id === 3 || user?.rol_nombre === 'ESTUDIANTE' || user?.rol?.nombre === 'ESTUDIANTE';
 
     const empresa = oferta?.empresa || {};
+    const redes = typeof empresa?.redes_sociales === 'object' && empresa?.redes_sociales !== null
+        ? empresa.redes_sociales
+        : {};
     const habilidades = oferta?.habilidades || [];
 
     const { data, setData, post, processing, errors } = useForm({
@@ -149,13 +152,13 @@ export default function DetalleOferta({
     };
 
     const shareWhatsApp = () => {
-        const text = encodeURIComponent(`Mira esta vacante laboral en FICCTJobs: ${oferta.titulo} - ${window.location.href}`);
+        const text = encodeURIComponent(`Mira esta vacante laboral en FICCT-JOBS: ${oferta.titulo} - ${window.location.href}`);
         window.open(`https://api.whatsapp.com/send?text=${text}`, '_blank');
     };
 
     return (
         <AppLayout>
-            <Head title={`${oferta.titulo || 'Vacante'} - ${empresa.nombre_comercial || 'FICCTJobs'}`} />
+            <Head title={`${oferta.titulo || 'Vacante'} - ${empresa.nombre_comercial || 'FICCT-JOBS'}`} />
 
             <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
                 {/* Breadcrumbs */}
@@ -226,6 +229,14 @@ export default function DetalleOferta({
                                 <span className="px-4 py-2.5 rounded-xl bg-purple-100 text-purple-800 dark:bg-purple-900/50 dark:text-purple-300 font-bold text-xs">
                                     Supervisión Dirección
                                 </span>
+                            ) : isEmpresa ? (
+                                <Link
+                                    href={route('dashboard', { tab: 'publicar' })}
+                                    className="px-5 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all flex items-center gap-1.5 whitespace-nowrap cursor-pointer"
+                                >
+                                    <span>✏️</span>
+                                    <span>Editar en Panel</span>
+                                </Link>
                             ) : yaPostulado ? (
                                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
                                     <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
@@ -367,7 +378,7 @@ export default function DetalleOferta({
                             {/* Mensaje de Cierre y Botones de Compartir (Imagen 2) */}
                             <div className="border-t border-theme-border/60 pt-5 space-y-4">
                                 <p className="text-xs font-bold text-theme-text/70 flex items-center gap-2">
-                                    <span>📥 ¡Postúlate hoy en FICCTJobs y transforma tu futuro profesional!</span>
+                                    <span>📥 ¡Postúlate hoy en FICCT-JOBS y transforma tu futuro profesional!</span>
                                 </p>
 
                                 <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
@@ -554,36 +565,38 @@ export default function DetalleOferta({
                         </div>
 
                         {/* ========================================================= */}
-                        {/* TARJETA 3: PERFIL DE LA EMPRESA (IMAGEN 2 - DERECHA ABAJO) */}
+                        {/* TARJETA 3: PERFIL DE LA EMPRESA (Hacer clic en cualquier parte lleva al perfil) */}
                         {/* ========================================================= */}
-                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-xs space-y-4">
-                            {/* Logo + Nombre + Ver todas las vacantes */}
+                        <div
+                            onClick={() => router.visit(route('empresas.perfil', empresa.id || 1))}
+                            className="bg-theme-card border border-theme-border hover:border-blue-500/50 hover:shadow-lg rounded-3xl p-6 shadow-xs space-y-4 cursor-pointer transition-all group"
+                            title={`Ver perfil de ${empresa.nombre_comercial || 'la empresa'}`}
+                        >
+                            {/* Logo + Nombre */}
                             <div className="flex items-center gap-3.5">
-                                <Link href={route('empresas.perfil', empresa.id || 1)}>
-                                    <img
-                                        src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
-                                        alt={empresa.nombre_comercial}
-                                        className="w-12 h-12 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
-                                    />
-                                </Link>
+                                <img
+                                    src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                    alt={empresa.nombre_comercial}
+                                    className="w-12 h-12 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0 group-hover:scale-105 transition-transform"
+                                />
 
                                 <div className="min-w-0 flex-1">
-                                    <h4 className="font-black text-sm text-theme-text truncate">
+                                    <h4 className="font-black text-sm text-theme-text group-hover:text-blue-600 dark:group-hover:text-blue-400 transition-colors truncate">
                                         {empresa.nombre_comercial}
                                     </h4>
-                                    <Link
-                                        href={route('ofertas', { q: empresa.nombre_comercial })}
-                                        className="text-xs font-bold text-teal-600 dark:text-teal-400 hover:underline block truncate mt-0.5"
-                                    >
-                                        Ver todas las vacantes de {empresa.nombre_comercial} ({totalVacantesEmpresa})
-                                    </Link>
+                                    <span className="text-xs text-theme-text/60 truncate block mt-0.5">
+                                        {empresa.sector_industrial || 'Empresa Colaboradora'}
+                                    </span>
                                 </div>
                             </div>
 
                             {/* Botón + Seguir */}
                             <button
                                 type="button"
-                                onClick={handleToggleSeguir}
+                                onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggleSeguir();
+                                }}
                                 className={`w-full py-2.5 px-4 rounded-xl font-bold text-xs transition-all flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
                                     isFollowing
                                         ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
@@ -611,10 +624,57 @@ export default function DetalleOferta({
 
                                 <div className="flex items-center justify-between pt-1">
                                     <span className="text-theme-text/60 font-semibold">Redes sociales:</span>
-                                    <div className="flex items-center gap-2 text-theme-text/70">
-                                        <span className="hover:text-blue-600 cursor-pointer text-sm" title="Facebook">📘</span>
-                                        <span className="hover:text-pink-600 cursor-pointer text-sm" title="Instagram">📷</span>
-                                        <span className="hover:text-blue-700 cursor-pointer text-sm" title="LinkedIn">💼</span>
+                                    <div className="flex items-center gap-2">
+                                        {/* LinkedIn SVG */}
+                                        <a
+                                            href={redes.linkedin || '#'}
+                                            target={redes.linkedin ? '_blank' : '_self'}
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!redes.linkedin) e.preventDefault();
+                                            }}
+                                            className="w-7 h-7 rounded-lg bg-theme-bg border border-theme-border text-theme-text/70 hover:text-sky-600 hover:border-sky-500/50 hover:bg-sky-50 dark:hover:bg-sky-950/40 flex items-center justify-center transition-all shadow-2xs"
+                                            title="LinkedIn"
+                                        >
+                                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M19 0h-14c-2.761 0-5 2.239-5 5v14c0 2.761 2.239 5 5 5h14c2.762 0 5-2.239 5-5v-14c0-2.761-2.238-5-5-5zm-11 19h-3v-11h3v11zm-1.5-12.268c-.966 0-1.75-.79-1.75-1.764s.784-1.764 1.75-1.764 1.75.79 1.75 1.764-.783 1.764-1.75 1.764zm13.5 12.268h-3v-5.604c0-3.368-4-3.113-4 0v5.604h-3v-11h3v1.765c1.396-2.586 7-2.777 7 2.476v6.759z"/>
+                                            </svg>
+                                        </a>
+
+                                        {/* Facebook SVG */}
+                                        <a
+                                            href={redes.facebook || '#'}
+                                            target={redes.facebook ? '_blank' : '_self'}
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!redes.facebook) e.preventDefault();
+                                            }}
+                                            className="w-7 h-7 rounded-lg bg-theme-bg border border-theme-border text-theme-text/70 hover:text-blue-600 hover:border-blue-500/50 hover:bg-blue-50 dark:hover:bg-blue-950/40 flex items-center justify-center transition-all shadow-2xs"
+                                            title="Facebook"
+                                        >
+                                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z"/>
+                                            </svg>
+                                        </a>
+
+                                        {/* Instagram SVG */}
+                                        <a
+                                            href={redes.instagram || '#'}
+                                            target={redes.instagram ? '_blank' : '_self'}
+                                            rel="noopener noreferrer"
+                                            onClick={(e) => {
+                                                e.stopPropagation();
+                                                if (!redes.instagram) e.preventDefault();
+                                            }}
+                                            className="w-7 h-7 rounded-lg bg-theme-bg border border-theme-border text-theme-text/70 hover:text-pink-600 hover:border-pink-500/50 hover:bg-pink-50 dark:hover:bg-pink-950/40 flex items-center justify-center transition-all shadow-2xs"
+                                            title="Instagram"
+                                        >
+                                            <svg className="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24">
+                                                <path d="M12 2.163c3.204 0 3.584.012 4.85.07 3.252.148 4.771 1.691 4.919 4.919.058 1.265.069 1.645.069 4.849 0 3.205-.012 3.584-.069 4.849-.149 3.225-1.664 4.771-4.919 4.919-1.266.058-1.644.07-4.85.07-3.204 0-3.584-.012-4.849-.07-3.26-.149-4.771-1.699-4.919-4.92-.058-1.265-.07-1.644-.07-4.849 0-3.204.013-3.583.07-4.849.149-3.227 1.664-4.771 4.919-4.919 1.266-.057 1.645-.069 4.849-.069zm0-2.163c-3.259 0-3.667.014-4.947.072-4.358.2-6.78 2.618-6.98 6.98-.059 1.281-.073 1.689-.073 4.948 0 3.259.014 3.668.072 4.948.2 4.358 2.618 6.78 6.98 6.98 1.281.058 1.689.072 4.948.072 3.259 0 3.668-.014 4.948-.072 4.354-.2 6.782-2.618 6.979-6.98.059-1.28.073-1.689.073-4.948 0-3.259-.014-3.667-.072-4.947-.196-4.354-2.617-6.78-6.979-6.98-1.281-.059-1.69-.073-4.949-.073zm0 5.838c-3.403 0-6.162 2.759-6.162 6.162s2.759 6.163 6.162 6.163 6.162-2.759 6.162-6.163c0-3.403-2.759-6.162-6.162-6.162zm0 10.162c-2.209 0-4-1.79-4-4 0-2.209 1.791-4 4-4s4 1.791 4 4c0 2.21-1.791 4-4 4zm6.406-11.845c-.796 0-1.441.645-1.441 1.44s.645 1.44 1.441 1.44c.795 0 1.439-.645 1.439-1.44s-.644-1.44-1.439-1.44z"/>
+                                            </svg>
+                                        </a>
                                     </div>
                                 </div>
                             </div>
@@ -625,17 +685,17 @@ export default function DetalleOferta({
                                     href={empresa.sitio_web.startsWith('http') ? empresa.sitio_web : `https://${empresa.sitio_web}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60 truncate"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60 truncate cursor-pointer"
                                 >
                                     {empresa.sitio_web}
                                 </a>
                             ) : (
-                                <Link
-                                    href={route('empresas.perfil', empresa.id || 1)}
-                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 hover:bg-blue-100 dark:hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60"
+                                <div
+                                    className="w-full py-2.5 px-3 rounded-xl bg-blue-50 dark:bg-blue-950/40 group-hover:bg-blue-100 dark:group-hover:bg-blue-900/40 text-blue-600 dark:text-blue-400 font-bold text-xs text-center block transition-colors border border-blue-200/60 dark:border-blue-800/60"
                                 >
                                     Ver perfil institucional ↗
-                                </Link>
+                                </div>
                             )}
                         </div>
                     </div>

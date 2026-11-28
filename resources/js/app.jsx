@@ -5,7 +5,7 @@ import { createInertiaApp } from '@inertiajs/react';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { createRoot } from 'react-dom/client';
 
-const appName = import.meta.env.VITE_APP_NAME || 'FICCTJobs';
+const appName = import.meta.env.VITE_APP_NAME || 'FICCT-JOBS';
 
 const el = document.getElementById('app');
 const initialPage = el?.dataset?.page ? JSON.parse(el.dataset.page) : undefined;

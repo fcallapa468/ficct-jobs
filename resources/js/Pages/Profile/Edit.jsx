@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+﻿import React, { useState, useRef } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
 import { DocumentTextIcon, CheckBadgeIcon, ArrowDownTrayIcon } from '@/Components/Icons';
@@ -104,7 +104,7 @@ export default function Edit({ mustVerifyEmail, status, estudiante, empresa }) {
             title="Mi Perfil"
             subtitle="Configuración de cuenta, currículum y credenciales de acceso"
         >
-            <Head title="Mi Perfil - FICCTJobs" />
+            <Head title="Mi Perfil - FICCT-JOBS" />
 
             <div className="max-w-4xl mx-auto space-y-6">
                 <div>

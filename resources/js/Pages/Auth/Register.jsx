@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
 import { BriefcaseIcon, AcademicCapIcon, BuildingOfficeIcon } from '../../Components/Icons';
@@ -40,7 +40,7 @@ export default function Register() {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-theme-bg py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300">
-            <Head title="Crear Cuenta - FICCTJobs" />
+            <Head title="Crear Cuenta - FICCT-JOBS" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

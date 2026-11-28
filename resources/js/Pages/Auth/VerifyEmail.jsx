@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '@/Components/AudienceSwitcher';
 
@@ -12,7 +12,7 @@ export default function VerifyEmail({ status }) {
 
     return (
         <div className="min-h-screen bg-theme-bg flex flex-col justify-center items-center p-4">
-            <Head title="Verificar Correo - FICCTJobs" />
+            <Head title="Verificar Correo - FICCT-JOBS" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />

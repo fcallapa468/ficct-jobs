@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
@@ -138,6 +138,25 @@ export default function Empresa({
         comentarios: '',
         recomendaria: true,
     });
+
+    // Módulo de Retroalimentación de Cierre (Rechazo / No Seleccionado)
+    const [showFeedbackModal, setShowFeedbackModal] = useState(false);
+    const [feedbackPostulacion, setFeedbackPostulacion] = useState(null);
+    const [feedbackForm, setFeedbackForm] = useState({
+        motivo_cierre: 'No cumple con los conocimientos técnicos requeridos para el puesto',
+        feedback_empresa: '',
+    });
+    const [savingFeedback, setSavingFeedback] = useState(false);
+
+    // Módulo de Contratación (Pasantía Iniciada)
+    const [showContratadoModal, setShowContratadoModal] = useState(false);
+    const [contratadoPostulacion, setContratadoPostulacion] = useState(null);
+    const [contratadoForm, setContratadoForm] = useState({
+        fecha_inicio_pasantia: new Date().toISOString().split('T')[0],
+        duracion_meses: 3,
+        feedback_empresa: '',
+    });
+    const [savingContratado, setSavingContratado] = useState(false);
     const [savingEvaluacion, setSavingEvaluacion] = useState(false);
 
     // Módulo de Pagos y Suscripción
@@ -382,6 +401,86 @@ export default function Empresa({
         habilidades: [],
     });
 
+    // Formulario de Edición de Vacante Laboral
+    const [editingOferta, setEditingOferta] = useState(null);
+    const [showEditOfertaModal, setShowEditOfertaModal] = useState(false);
+
+    const {
+        data: editOfertaData,
+        setData: setEditOfertaData,
+        put: putEditOferta,
+        processing: processingEditOferta,
+        errors: editOfertaErrors,
+        reset: resetEditOferta,
+    } = useForm({
+        titulo: '',
+        area_id: '',
+        descripcion: '',
+        modalidad: 'PRESENCIAL',
+        tipo_contrato: 'PASANTIA',
+        ubicacion: 'Santa Cruz de la Sierra',
+        salario: '0',
+        vacantes: 1,
+        fecha_cierre: '',
+        carrera_destinada: 'Todas las Carreras FICCT',
+        habilidades: [],
+    });
+
+    const openEditOfertaModal = (oferta) => {
+        setEditingOferta(oferta);
+        setEditOfertaData({
+            titulo: oferta.titulo || '',
+            area_id: oferta.area_id || (areasLaborales.length > 0 ? areasLaborales[0].id : ''),
+            descripcion: oferta.descripcion || '',
+            modalidad: oferta.modalidad || 'PRESENCIAL',
+            tipo_contrato: oferta.tipo_contrato || 'PASANTIA',
+            ubicacion: oferta.ubicacion || 'Santa Cruz de la Sierra',
+            salario: oferta.salario !== null && oferta.salario !== undefined ? String(oferta.salario) : '0',
+            vacantes: oferta.vacantes || 1,
+            fecha_cierre: oferta.fecha_cierre ? String(oferta.fecha_cierre).slice(0, 10) : '',
+            carrera_destinada: oferta.carrera_destinada || 'Todas las Carreras FICCT',
+            habilidades: Array.isArray(oferta.habilidades) ? oferta.habilidades.map((h) => h.id || h) : [],
+        });
+        setShowEditOfertaModal(true);
+    };
+
+    const toggleHabilidadEditOferta = (id) => {
+        const current = editOfertaData.habilidades || [];
+        if (current.includes(id)) {
+            setEditOfertaData('habilidades', current.filter((h) => h !== id));
+        } else {
+            setEditOfertaData('habilidades', [...current, id]);
+        }
+    };
+
+    const submitEditOferta = (e) => {
+        e.preventDefault();
+        if (!editingOferta) return;
+
+        putEditOferta(route('dashboard.ofertas.update', editingOferta.id), {
+            preserveScroll: true,
+            onSuccess: () => {
+                setShowEditOfertaModal(false);
+                setEditingOferta(null);
+                Swal.fire({
+                    icon: 'success',
+                    title: '¡Vacante Actualizada!',
+                    text: 'Los cambios de la convocatoria han sido guardados con éxito.',
+                    confirmButtonColor: '#2563eb',
+                });
+            },
+            onError: (errs) => {
+                const firstErr = Object.values(errs)[0] || 'Por favor revisa los campos requeridos en el formulario.';
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error al actualizar',
+                    text: firstErr,
+                    confirmButtonColor: '#dc2626',
+                });
+            },
+        });
+    };
+
     // Formulario de Entrevista
     const {
         data: entrevistaData,
@@ -565,10 +664,96 @@ export default function Empresa({
         );
     };
 
-    const cambiarEstadoPostulacion = (postulacionId, nuevoEstado) => {
-        router.patch(route('dashboard.postulaciones.estado', postulacionId), {
+    const handleCambiarEstadoPostulacion = (postulacion, nuevoEstado) => {
+        if (nuevoEstado === 'NO_SELECCIONADO') {
+            setFeedbackPostulacion(postulacion);
+            setFeedbackForm({
+                motivo_cierre: 'No cumple con los conocimientos técnicos requeridos para el puesto',
+                feedback_empresa: `Estimado(a) ${postulacion.estudiante?.user?.name || 'postulante'}, agradecemos tu postulación para '${postulacion.oferta?.titulo || 'el puesto'}'. Tras la evaluación técnica, en esta ocasión requerimos un perfil con mayor dominio práctico en las herramientas específicas de la vacante. ¡Te animamos a seguir fortaleciendo tus habilidades y postular en futuras convocatorias!`,
+            });
+            setShowFeedbackModal(true);
+            return;
+        }
+
+        if (nuevoEstado === 'CONTRATADO') {
+            setContratadoPostulacion(postulacion);
+            setContratadoForm({
+                fecha_inicio_pasantia: new Date().toISOString().split('T')[0],
+                duracion_meses: 3,
+                feedback_empresa: `¡Felicidades ${postulacion.estudiante?.user?.name || ''}! Has sido seleccionado(a) para incorporarte a nuestro equipo de trabajo en modalidad de pasantía laboral para '${postulacion.oferta?.titulo || 'el puesto'}'.`,
+            });
+            setShowContratadoModal(true);
+            return;
+        }
+
+        router.patch(route('dashboard.postulaciones.estado', postulacion.id), {
             estado: nuevoEstado,
         });
+    };
+
+    const submitFeedbackModal = (e) => {
+        e.preventDefault();
+        if (!feedbackPostulacion) return;
+
+        setSavingFeedback(true);
+        router.patch(
+            route('dashboard.postulaciones.estado', feedbackPostulacion.id),
+            {
+                estado: 'NO_SELECCIONADO',
+                motivo_cierre: feedbackForm.motivo_cierre,
+                feedback_empresa: feedbackForm.feedback_empresa,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setShowFeedbackModal(false);
+                    setFeedbackPostulacion(null);
+                    setSavingFeedback(false);
+                    Swal.fire({
+                        icon: 'info',
+                        title: 'Proceso Finalizado con Retroalimentación',
+                        text: 'El estado se actualizó a No Seleccionado y la retroalimentación fue enviada al postulante.',
+                        confirmButtonColor: '#2563eb',
+                    });
+                },
+                onError: () => {
+                    setSavingFeedback(false);
+                },
+            }
+        );
+    };
+
+    const submitContratadoModal = (e) => {
+        e.preventDefault();
+        if (!contratadoPostulacion) return;
+
+        setSavingContratado(true);
+        router.patch(
+            route('dashboard.postulaciones.estado', contratadoPostulacion.id),
+            {
+                estado: 'CONTRATADO',
+                fecha_inicio_pasantia: contratadoForm.fecha_inicio_pasantia,
+                duracion_meses: contratadoForm.duracion_meses,
+                feedback_empresa: contratadoForm.feedback_empresa,
+            },
+            {
+                preserveScroll: true,
+                onSuccess: () => {
+                    setShowContratadoModal(false);
+                    setContratadoPostulacion(null);
+                    setSavingContratado(false);
+                    Swal.fire({
+                        icon: 'success',
+                        title: '¡Candidato Contratado!',
+                        text: 'La pasantía ha sido formalizada y el estudiante fue notificado en su panel.',
+                        confirmButtonColor: '#2563eb',
+                    });
+                },
+                onError: () => {
+                    setSavingContratado(false);
+                },
+            }
+        );
     };
 
     const handleSelectPlan = (plan) => {
@@ -635,7 +820,7 @@ export default function Empresa({
             title="Panel de Reclutamiento"
             subtitle="Gestión de Convocatorias, Candidatos y Pagos de Suscripción"
         >
-            <Head title="Panel de Reclutamiento - FICCTJobs" />
+            <Head title="Panel de Reclutamiento - FICCT-JOBS" />
 
             <div className="max-w-7xl mx-auto space-y-6">
                 
@@ -654,6 +839,12 @@ export default function Empresa({
                                 )}&background=2563eb&color=fff&bold=true`
                             }
                             alt="Logo"
+                            onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(
+                                    empresa?.nombre_comercial || 'E'
+                                )}&background=2563eb&color=fff&bold=true`;
+                            }}
                             className="w-16 h-16 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
                         />
                         <div>
@@ -819,10 +1010,10 @@ export default function Empresa({
                                 <div>
                                     <h2 className="text-lg font-black text-theme-text flex items-center gap-2">
                                         <UsersIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                                        <span>Candidatos Postulados Recientes</span>
+                                        <span>Candidatos Postulados</span>
                                     </h2>
                                     <p className="text-xs text-theme-text/60">
-                                        Evalúa perfiles, cambia etapas del proceso, agenda entrevistas Google Meet y califica pasantes para la convalidación de carrera.
+                                        Evalúa perfiles, cambia etapas del proceso, coordina por chat y califica pasantes para la convalidación de carrera.
                                     </p>
                                 </div>
 
@@ -862,6 +1053,7 @@ export default function Empresa({
                                             <tr>
                                                 <th className="py-3 px-3">Estudiante</th>
                                                 <th className="py-3 px-3">Vacante</th>
+                                                <th className="py-3 px-3">Curriculum Vitae (PDF)</th>
                                                 <th className="py-3 px-3">Fecha</th>
                                                 <th className="py-3 px-3">Etapa / Estado</th>
                                                 <th className="py-3 px-3 text-right">Acciones</th>
@@ -879,13 +1071,30 @@ export default function Empresa({
                                                     <td className="py-3 px-3 font-semibold text-blue-600 dark:text-blue-400">
                                                         {p.oferta?.titulo}
                                                     </td>
+                                                    <td className="py-3 px-3">
+                                                        {p.cv_aprobado ? (
+                                                            <a
+                                                                href={`/dashboard/postulaciones/${p.id}/cv`}
+                                                                target="_blank"
+                                                                rel="noopener noreferrer"
+                                                                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-extrabold text-[11px] hover:bg-emerald-100 transition-colors shadow-xs"
+                                                                title="Ver o Descargar Curriculum Vitae Oficial (PDF) con Visto Bueno de Dirección/Secretaría"
+                                                            >
+                                                                <span>📄 Ver CV PDF</span>
+                                                            </a>
+                                                        ) : (
+                                                            <span className="text-xs text-theme-text/40 italic">
+                                                                En revisión
+                                                            </span>
+                                                        )}
+                                                    </td>
                                                     <td className="py-3 px-3 text-theme-text/60 font-mono">
                                                         {formatFecha(p.created_at)}
                                                     </td>
                                                     <td className="py-3 px-3">
                                                         <select
                                                             value={p.estado}
-                                                            onChange={(e) => cambiarEstadoPostulacion(p.id, e.target.value)}
+                                                            onChange={(e) => handleCambiarEstadoPostulacion(p, e.target.value)}
                                                             className="rounded-lg bg-theme-bg border border-theme-border text-[11px] p-1 font-bold focus:ring-blue-500 cursor-pointer"
                                                         >
                                                             <option value="POSTULADO">POSTULADO</option>
@@ -918,15 +1127,6 @@ export default function Empresa({
                                                                 </button>
                                                             )
                                                         )}
-                                                        <button
-                                                            type="button"
-                                                            onClick={() => openEntrevistaModal(p)}
-                                                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[11px] transition-colors cursor-pointer"
-                                                            title="Agendar Entrevista"
-                                                        >
-                                                            <CalendarDaysIcon className="w-3.5 h-3.5 text-blue-100" />
-                                                            <span>Entrevista</span>
-                                                        </button>
                                                         <Link
                                                             href={route('chat.show', p.id)}
                                                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white font-semibold text-[11px] transition-colors"
@@ -1312,7 +1512,18 @@ export default function Empresa({
                                                 <span className="font-bold text-blue-600 dark:text-blue-400">
                                                     👥 {o.postulaciones?.length || 0} candidatos
                                                 </span>
-                                                <div className="flex items-center gap-2">
+                                                <div className="flex items-center gap-2.5">
+                                                    <button
+                                                        type="button"
+                                                        onClick={() => openEditOfertaModal(o)}
+                                                        className="text-[10px] font-bold text-amber-600 dark:text-amber-400 hover:underline cursor-pointer flex items-center gap-1"
+                                                        title="Editar información de la vacante"
+                                                    >
+                                                        <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                                        </svg>
+                                                        <span>Editar</span>
+                                                    </button>
                                                     {o.estado === 'PUBLICADA' ? (
                                                         <button
                                                             type="button"
@@ -2836,6 +3047,488 @@ export default function Empresa({
                                         <>
                                             <span>Remitir Evaluación (1-10) a Dirección</span>
                                             <span>📤</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+            {/* MODAL DE EDICIÓN DE VACANTE LABORAL */}
+            {showEditOfertaModal && editingOferta && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+                    <div className="bg-theme-card border border-theme-border rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl space-y-5 my-8 max-h-[90vh] overflow-y-auto">
+                        {/* Header del Modal */}
+                        <div className="flex items-start justify-between border-b border-theme-border pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-theme-text flex items-center gap-2">
+                                    <span>✏️</span>
+                                    <span>Editar Convocatoria Laboral</span>
+                                </h3>
+                                <p className="text-xs text-theme-text/60 mt-1">
+                                    Modifica los requisitos, remuneración o detalles del puesto.
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowEditOfertaModal(false);
+                                    setEditingOferta(null);
+                                }}
+                                className="text-theme-text/40 hover:text-red-500 text-2xl font-bold cursor-pointer transition-colors"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <form onSubmit={submitEditOferta} className="space-y-4">
+                            {/* Título del Puesto */}
+                            <div>
+                                <label className="block text-xs font-bold text-theme-text mb-1">
+                                    Título del Puesto / Vacante *
+                                </label>
+                                <input
+                                    type="text"
+                                    value={editOfertaData.titulo}
+                                    onChange={(e) => setEditOfertaData('titulo', e.target.value)}
+                                    placeholder="Ej: Desarrollador Backend Junior (PHP / Laravel)"
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                    required
+                                />
+                                {editOfertaErrors.titulo && (
+                                    <p className="text-red-500 text-[11px] mt-1 font-semibold">{editOfertaErrors.titulo}</p>
+                                )}
+                            </div>
+
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                {/* Área Laboral */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Área Profesional *
+                                    </label>
+                                    <select
+                                        value={editOfertaData.area_id}
+                                        onChange={(e) => setEditOfertaData('area_id', e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                        required
+                                    >
+                                        {areasLaborales.map((a) => (
+                                            <option key={a.id} value={a.id}>
+                                                {a.nombre}
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* Carrera Destinada */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Carrera FICCT Destinada
+                                    </label>
+                                    <select
+                                        value={editOfertaData.carrera_destinada}
+                                        onChange={(e) => setEditOfertaData('carrera_destinada', e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                    >
+                                        <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
+                                        <option value="Ingeniería Informática">Ingeniería Informática</option>
+                                        <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
+                                        <option value="Ingeniería en Redes y Telecomunicaciones">Redes y Telecomunicaciones</option>
+                                        <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                    </select>
+                                </div>
+
+                                {/* Modalidad */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Modalidad *
+                                    </label>
+                                    <select
+                                        value={editOfertaData.modalidad}
+                                        onChange={(e) => setEditOfertaData('modalidad', e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                        required
+                                    >
+                                        <option value="PRESENCIAL">Presencial</option>
+                                        <option value="REMOTO">Remoto</option>
+                                        <option value="HIBRIDO">Híbrido</option>
+                                    </select>
+                                </div>
+
+                                {/* Tipo de Contrato */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Tipo de Contrato *
+                                    </label>
+                                    <select
+                                        value={editOfertaData.tipo_contrato}
+                                        onChange={(e) => setEditOfertaData('tipo_contrato', e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                        required
+                                    >
+                                        <option value="PASANTIA">Pasantía Universitaria</option>
+                                        <option value="TIEMPO_COMPLETO">Tiempo Completo</option>
+                                        <option value="MEDIO_TIEMPO">Medio Tiempo</option>
+                                        <option value="POR_PROYECTO">Por Proyecto / Freelance</option>
+                                    </select>
+                                </div>
+
+                                {/* Ubicación */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Ubicación / Ciudad
+                                    </label>
+                                    <input
+                                        type="text"
+                                        value={editOfertaData.ubicacion}
+                                        onChange={(e) => setEditOfertaData('ubicacion', e.target.value)}
+                                        placeholder="Santa Cruz de la Sierra"
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                    />
+                                </div>
+
+                                {/* Salario */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Salario Ofrecido Mensual (Bs.)
+                                    </label>
+                                    <input
+                                        type="number"
+                                        step="0.01"
+                                        min="0"
+                                        value={editOfertaData.salario}
+                                        onChange={(e) => setEditOfertaData('salario', e.target.value)}
+                                        placeholder="0.00 (A convenir)"
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none font-mono"
+                                    />
+                                </div>
+
+                                {/* Vacantes */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        N.º de Vacantes *
+                                    </label>
+                                    <input
+                                        type="number"
+                                        min="1"
+                                        max="50"
+                                        value={editOfertaData.vacantes}
+                                        onChange={(e) => setEditOfertaData('vacantes', parseInt(e.target.value, 10) || 1)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none font-mono"
+                                        required
+                                    />
+                                </div>
+
+                                {/* Fecha Límite */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Fecha Límite de Postulación
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={editOfertaData.fecha_cierre}
+                                        onChange={(e) => setEditOfertaData('fecha_cierre', e.target.value)}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                    />
+                                </div>
+                            </div>
+
+                            {/* Descripción */}
+                            <div>
+                                <label className="block text-xs font-bold text-theme-text mb-1">
+                                    Descripción del Empleo y Responsabilidades *
+                                </label>
+                                <textarea
+                                    rows="4"
+                                    value={editOfertaData.descripcion}
+                                    onChange={(e) => setEditOfertaData('descripcion', e.target.value)}
+                                    placeholder="Detalle qué funciones desempeñará el postulante, requisitos académicos y beneficios..."
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500 focus:outline-none"
+                                    required
+                                />
+                                {editOfertaErrors.descripcion && (
+                                    <p className="text-red-500 text-[11px] mt-1 font-semibold">{editOfertaErrors.descripcion}</p>
+                                )}
+                            </div>
+
+                            {/* Habilidades Técnicas */}
+                            {habilidades.length > 0 && (
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1.5">
+                                        Habilidades Requeridas (Selecciona las aplicables):
+                                    </label>
+                                    <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto p-2.5 rounded-2xl bg-theme-bg border border-theme-border">
+                                        {habilidades.map((h) => {
+                                            const isChecked = (editOfertaData.habilidades || []).includes(h.id);
+                                            return (
+                                                <button
+                                                    key={h.id}
+                                                    type="button"
+                                                    onClick={() => toggleHabilidadEditOferta(h.id)}
+                                                    className={`px-2.5 py-1 rounded-xl text-[11px] font-bold transition-all cursor-pointer ${
+                                                        isChecked
+                                                            ? 'bg-blue-600 text-white shadow-xs'
+                                                            : 'bg-theme-card border border-theme-border text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5'
+                                                    }`}
+                                                >
+                                                    {isChecked ? '✓ ' : '+ '}
+                                                    {h.nombre}
+                                                </button>
+                                            );
+                                        })}
+                                    </div>
+                                </div>
+                            )}
+
+                            {/* Botones de acción */}
+                            <div className="flex items-center gap-3 pt-3 border-t border-theme-border">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowEditOfertaModal(false);
+                                        setEditingOferta(null);
+                                    }}
+                                    className="flex-1 py-2.5 rounded-xl border border-theme-border text-theme-text font-bold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={processingEditOferta}
+                                    className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    {processingEditOferta ? (
+                                        <span>Guardando cambios...</span>
+                                    ) : (
+                                        <>
+                                            <span>Guardar Cambios</span>
+                                            <span>💾</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+            {/* MODAL DE FEEDBACK AL NO SELECCIONAR POSTULANTE */}
+            {showFeedbackModal && feedbackPostulacion && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+                    <div className="bg-theme-card border border-theme-border rounded-3xl max-w-xl w-full p-6 sm:p-7 shadow-2xl space-y-5 my-8">
+                        {/* Header del Modal */}
+                        <div className="flex items-start justify-between border-b border-theme-border pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-theme-text flex items-center gap-2">
+                                    <span>📋</span>
+                                    <span>Finalizar Postulación con Retroalimentación</span>
+                                </h3>
+                                <p className="text-xs text-theme-text/60 mt-1">
+                                    Candidato: <strong className="text-theme-text">{feedbackPostulacion.estudiante?.user?.name}</strong> • Puesto: <strong className="text-theme-text">{feedbackPostulacion.oferta?.titulo}</strong>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowFeedbackModal(false);
+                                    setFeedbackPostulacion(null);
+                                }}
+                                className="text-theme-text/40 hover:text-red-500 text-2xl font-bold cursor-pointer transition-colors"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <form onSubmit={submitFeedbackModal} className="space-y-4">
+                            {/* Selector rápido de Motivo */}
+                            <div>
+                                <label className="block text-xs font-bold text-theme-text mb-1.5">
+                                    Motivo de la Decisión *
+                                </label>
+                                <select
+                                    value={feedbackForm.motivo_cierre}
+                                    onChange={(e) => {
+                                        const val = e.target.value;
+                                        setFeedbackForm(prev => ({
+                                            ...prev,
+                                            motivo_cierre: val,
+                                            feedback_empresa: val === 'No cumple con los conocimientos técnicos requeridos para el puesto'
+                                                ? `Estimado(a) ${feedbackPostulacion.estudiante?.user?.name || 'postulante'}, agradecemos tu postulación para '${feedbackPostulacion.oferta?.titulo || 'el puesto'}'. Tras la evaluación técnica, en esta ocasión requerimos un perfil con mayor dominio práctico en las herramientas específicas de la vacante. ¡Te animamos a seguir fortaleciendo tus habilidades y postular en futuras convocatorias!`
+                                                : val === 'Se seleccionó a otro perfil con mayor avance curricular o experiencia'
+                                                ? `Estimado(a) ${feedbackPostulacion.estudiante?.user?.name || 'postulante'}, el nivel de los candidatos ha sido muy competitivo. Hemos decidido continuar con otro perfil que contaba con mayor avance académico o experiencia previa afin. ¡Te deseamos mucho éxito en tu camino profesional!`
+                                                : val === 'El cupo de vacantes para este puesto ya fue cubierto en su totalidad'
+                                                ? `Estimado(a) ${feedbackPostulacion.estudiante?.user?.name || 'postulante'}, te informamos que las vacantes disponibles para '${feedbackPostulacion.oferta?.titulo || 'este puesto'}' han sido cubiertas en su totalidad. Guardamos tus datos para próximas búsquedas laborales. ¡Muchos éxitos!`
+                                                : val === 'Incompatibilidad de horarios o disponibilidad con la modalidad requerida'
+                                                ? `Estimado(a) ${feedbackPostulacion.estudiante?.user?.name || 'postulante'}, debido a incompatibilidad de horarios con la jornada requerida para el puesto, no pudimos avanzar en esta ocasión. Esperamos coincidir en próximas oportunidades.`
+                                                : prev.feedback_empresa
+                                        }));
+                                    }}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500 focus:outline-none font-medium"
+                                    required
+                                >
+                                    <option value="No cumple con los conocimientos técnicos requeridos para el puesto">
+                                        No cumple con los conocimientos técnicos requeridos para el puesto
+                                    </option>
+                                    <option value="Se seleccionó a otro perfil con mayor avance curricular o experiencia">
+                                        Se seleccionó a otro perfil con mayor avance curricular o experiencia
+                                    </option>
+                                    <option value="El cupo de vacantes para este puesto ya fue cubierto en su totalidad">
+                                        El cupo de vacantes para este puesto ya fue cubierto en su totalidad
+                                    </option>
+                                    <option value="Incompatibilidad de horarios o disponibilidad con la modalidad requerida">
+                                        Incompatibilidad de horarios o disponibilidad con la modalidad requerida
+                                    </option>
+                                    <option value="Otro motivo institucional">
+                                        Otro motivo institucional
+                                    </option>
+                                </select>
+                            </div>
+
+                            {/* Mensaje de retroalimentación y aliento */}
+                            <div>
+                                <label className="block text-xs font-bold text-theme-text mb-1">
+                                    Mensaje de Retroalimentación y Aliento para el Estudiante *
+                                </label>
+                                <p className="text-[11px] text-theme-text/60 mb-2">
+                                    Este mensaje aparecerá en el panel del estudiante y en su campanita de notificaciones.
+                                </p>
+                                <textarea
+                                    rows="4"
+                                    value={feedbackForm.feedback_empresa}
+                                    onChange={(e) => setFeedbackForm({ ...feedbackForm, feedback_empresa: e.target.value })}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500 focus:outline-none leading-relaxed"
+                                    placeholder="Escribe un mensaje constructivo y de agradecimiento..."
+                                    required
+                                />
+                            </div>
+
+                            {/* Botones */}
+                            <div className="flex items-center gap-3 pt-3 border-t border-theme-border">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowFeedbackModal(false);
+                                        setFeedbackPostulacion(null);
+                                    }}
+                                    className="flex-1 py-2.5 rounded-xl border border-theme-border text-theme-text font-bold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingFeedback}
+                                    className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    {savingFeedback ? (
+                                        <span>Guardando y Notificando...</span>
+                                    ) : (
+                                        <>
+                                            <span>Finalizar y Enviar Feedback</span>
+                                            <span>📤</span>
+                                        </>
+                                    )}
+                                </button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            )}
+
+            {/* MODAL DE CONTRATACIÓN DE PASANTE */}
+            {showContratadoModal && contratadoPostulacion && (
+                <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-fade-in overflow-y-auto">
+                    <div className="bg-theme-card border border-theme-border rounded-3xl max-w-lg w-full p-6 sm:p-7 shadow-2xl space-y-5 my-8">
+                        <div className="flex items-start justify-between border-b border-theme-border pb-4">
+                            <div>
+                                <h3 className="text-lg font-black text-theme-text flex items-center gap-2">
+                                    <span>🎉</span>
+                                    <span>Formalizar Pasantía / Contratación</span>
+                                </h3>
+                                <p className="text-xs text-theme-text/60 mt-1">
+                                    Estudiante: <strong className="text-theme-text">{contratadoPostulacion.estudiante?.user?.name}</strong> • Puesto: <strong className="text-theme-text">{contratadoPostulacion.oferta?.titulo}</strong>
+                                </p>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => {
+                                    setShowContratadoModal(false);
+                                    setContratadoPostulacion(null);
+                                }}
+                                className="text-theme-text/40 hover:text-red-500 text-2xl font-bold cursor-pointer transition-colors"
+                            >
+                                ✕
+                            </button>
+                        </div>
+
+                        <form onSubmit={submitContratadoModal} className="space-y-4">
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Fecha de Inicio Estimada *
+                                    </label>
+                                    <input
+                                        type="date"
+                                        value={contratadoForm.fecha_inicio_pasantia}
+                                        onChange={(e) => setContratadoForm({ ...contratadoForm, fecha_inicio_pasantia: e.target.value })}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                        required
+                                    />
+                                </div>
+
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1">
+                                        Duración de Pasantía *
+                                    </label>
+                                    <select
+                                        value={contratadoForm.duracion_meses}
+                                        onChange={(e) => setContratadoForm({ ...contratadoForm, duracion_meses: parseInt(e.target.value, 10) })}
+                                        className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
+                                        required
+                                    >
+                                        <option value={1}>1 Mes</option>
+                                        <option value={2}>2 Meses</option>
+                                        <option value={3}>3 Meses (Estándar)</option>
+                                        <option value={6}>6 Meses</option>
+                                        <option value={12}>12 Meses</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label className="block text-xs font-bold text-theme-text mb-1">
+                                    Mensaje de Bienvenida y Felicitación *
+                                </label>
+                                <textarea
+                                    rows="3"
+                                    value={contratadoForm.feedback_empresa}
+                                    onChange={(e) => setContratadoForm({ ...contratadoForm, feedback_empresa: e.target.value })}
+                                    className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                                    required
+                                />
+                            </div>
+
+                            <div className="flex items-center gap-3 pt-3 border-t border-theme-border">
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        setShowContratadoModal(false);
+                                        setContratadoPostulacion(null);
+                                    }}
+                                    className="flex-1 py-2.5 rounded-xl border border-theme-border text-theme-text font-bold text-xs hover:bg-black/5 dark:hover:bg-white/5 transition-all cursor-pointer"
+                                >
+                                    Cancelar
+                                </button>
+                                <button
+                                    type="submit"
+                                    disabled={savingContratado}
+                                    className="flex-1 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                                >
+                                    {savingContratado ? (
+                                        <span>Confirmando...</span>
+                                    ) : (
+                                        <>
+                                            <span>Confirmar Contratación</span>
+                                            <span>🎉</span>
                                         </>
                                     )}
                                 </button>

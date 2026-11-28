@@ -16,15 +16,13 @@ class ProfileController extends Controller
     /**
      * Display the user's profile form.
      */
-    public function edit(Request $request): Response
+    public function edit(Request $request)
     {
-        $user = $request->user()->load(['estudiante', 'empresa']);
-        return Inertia::render('Profile/Edit', [
-            'mustVerifyEmail' => $user instanceof MustVerifyEmail,
-            'status' => session('status'),
-            'estudiante' => $user->estudiante,
-            'empresa' => $user->empresa,
-        ]);
+        $user = $request->user();
+        if ($user && ($user->rol_id === 3 || $user->rol_id === 4)) {
+            return redirect()->route('dashboard', ['tab' => 'perfil']);
+        }
+        return redirect()->route('dashboard');
     }
 
     /**
@@ -108,6 +106,12 @@ class ProfileController extends Controller
                 $cvName = 'cv_ru_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $estudiante->ru ?: $user->id) . '_' . time() . '.pdf';
                 $cvPath = $cvFile->storeAs('cvs', $cvName, 'public');
                 $estudianteData['cv_url'] = '/storage/' . $cvPath;
+                $estudianteData['cv_estado'] = 'PENDIENTE'; // Entra a revisión obligatoria de Dirección/Secretaría
+                $estudianteData['cv_observaciones'] = null;
+                $estudianteData['cv_validado_por'] = null;
+                $estudianteData['cv_validado_at'] = null;
+            } elseif (empty($estudiante->cv_url) && empty($estudianteData['cv_url'])) {
+                $estudianteData['cv_estado'] = 'SIN_CV';
             }
 
             if (!empty($estudianteData)) {

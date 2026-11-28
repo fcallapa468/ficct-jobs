@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
 import { BriefcaseIcon } from '../../Components/Icons';
@@ -24,7 +24,7 @@ export default function Login({ canResetPassword = false, status = null }) {
 
     return (
         <div className="min-h-screen flex items-center justify-center bg-theme-bg py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300">
-            <Head title="Iniciar Sesión - FICCTJobs" />
+            <Head title="Iniciar Sesión - FICCT-JOBS" />
 
             <div className="fixed top-4 right-4 z-50">
                 <AudienceSwitcher />
