@@ -113,10 +113,14 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
             <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
                 {/* Breadcrumbs */}
                 <div className="flex items-center gap-2 text-xs text-theme-text/60">
-                    <Link href={route('dashboard')} className="text-blue-600 dark:text-blue-400 font-bold hover:underline">
-                        ← Panel de Control
-                    </Link>
-                    <span>/</span>
+                    {auth?.user && (
+                        <>
+                            <Link href={route('dashboard')} className="text-blue-600 dark:text-blue-400 font-bold hover:underline">
+                                ← Panel de Control
+                            </Link>
+                            <span>/</span>
+                        </>
+                    )}
                     <Link href={route('home')} className="hover:underline">Inicio</Link>
                     <span>/</span>
                     <span className="text-theme-text font-bold">Perfil Universitario</span>
@@ -179,7 +183,8 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                                     <span>{copied ? '✓ Enlace Copiado' : '🔗 Compartir Perfil'}</span>
                                 </button>
 
-                                {estudiante.cv_url && (
+                                {/* Botón Descargar CV: Oculto en vista pública. Solo visible para el dueño del perfil o autoridades */}
+                                {(isOwner || isAdmin) && estudiante.cv_url && (
                                     <a
                                         href={`/dashboard/estudiantes/${estudiante.id}/cv`}
                                         target="_blank"

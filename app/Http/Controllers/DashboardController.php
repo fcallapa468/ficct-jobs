@@ -1632,8 +1632,8 @@ class DashboardController extends Controller
         $esAutoridad = $user && ($user->isAdmin() || $user->isDirector() || $user->isSecretaria());
         $esEmpresa = $user && $user->isEmpresa();
 
-        if ($esEmpresa && $estudiante->cv_estado !== 'APROBADO') {
-            abort(403, 'El CV aún no ha sido aprobado por Dirección/Secretaría.');
+        if (!$esDuenio && !$esAutoridad && !($esEmpresa && $estudiante->cv_estado === 'APROBADO')) {
+            abort(403, 'Acceso denegado. El currículum vitae no es público y solo puede ser accedido por el estudiante, autoridades facultativas o empresas autorizadas.');
         }
 
         if ($request->query('formato') === 'ficct_pdf') {

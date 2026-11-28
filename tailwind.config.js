@@ -7,7 +7,7 @@ export default {
         './vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php',
         './storage/framework/views/*.php',
         './resources/views/**/*.blade.php',
-        './resources/js/**/*.{js,jsx,ts,tsx,vue}',
+        './resources/js/**/*.{js,jsx,ts,tsx}',
     ],
     darkMode: 'class',
 
@@ -43,14 +43,6 @@ export default {
                 'theme-card': 'var(--color-theme-card)',
                 'theme-border': 'var(--color-theme-border)',
                 'theme-accent': 'var(--color-theme-accent)',
-                // Compatibilidad hacia atrás
-                'esquina-green': 'var(--color-blue-600)',
-                'esquina-brand': 'var(--color-blue-600)',
-                'esquina-brand-hover': 'var(--color-blue-700)',
-                'esquina-accent': 'var(--color-theme-accent)',
-                'esquina-light': 'var(--color-blue-50)',
-                'esquina-yellow': 'var(--color-theme-accent)',
-                'esquina-wood': 'var(--color-blue-800)',
             }
         },
     },
