@@ -20,6 +20,17 @@ use Illuminate\Support\Facades\Auth;
 
 class PortalController extends Controller
 {
+    public function publicMedia(string $directory, string $file)
+    {
+        $disk = \Illuminate\Support\Facades\Storage::disk('public');
+        $path = $directory.'/'.$file;
+        abort_unless($disk->exists($path), 404);
+
+        return response()->file($disk->path($path), [
+            'X-Content-Type-Options' => 'nosniff',
+        ]);
+    }
+
     /**
      * Página de Inicio de la Bolsa de Trabajos.
      */
@@ -33,7 +44,7 @@ class PortalController extends Controller
         // 1. Reels de Vacantes (Stories verticales 9:16)
         $reels = ReelOferta::with(['empresa', 'oferta'])
             ->where('activo', true)
-            ->orderBy('id', 'desc')
+            ->orderBy('id_reels_ofertas', 'desc')
             ->limit(10)
             ->get();
 
@@ -53,8 +64,8 @@ class PortalController extends Controller
 
         // 4. Empresas Verificadas Destacadas
         $empresasDestacadas = Empresa::where('verificada', true)
-            ->select('id', 'nombre_comercial', 'razon_social', 'sector_industrial', 'logo_url')
-            ->orderBy('id', 'asc')
+            ->select('id_empresas', 'nombre_comercial', 'razon_social', 'sector_industrial', 'logo_url')
+            ->orderBy('id_empresas', 'asc')
             ->limit(8)
             ->get();
 
@@ -69,7 +80,7 @@ class PortalController extends Controller
         // 6. Comunicados de la Carrera / Facultad para el Carrusel de Portada
         $comunicados = Comunicado::where('activo', true)
             ->orderBy('orden', 'asc')
-            ->orderBy('id', 'desc')
+            ->orderBy('id_comunicados', 'desc')
             ->get();
 
         return Inertia::render('Portal/Home', [
@@ -105,7 +116,7 @@ class PortalController extends Controller
             ->where('fecha_cierre', '>=', now()->startOfDay());
 
         // Auto-Hide de la vista pública: Ocultar vacantes cuyo cupo ya fue cubierto en su totalidad
-        $query->whereRaw('(SELECT COUNT(*) FROM postulaciones WHERE postulaciones.oferta_id = ofertas.id AND postulaciones.estado = ?) < ofertas.vacantes', ['CONTRATADO']);
+        $query->whereRaw('(SELECT COUNT(*) FROM postulaciones WHERE postulaciones.oferta_id = ofertas.id_ofertas AND postulaciones.estado = ?) < ofertas.vacantes', ['CONTRATADO']);
 
         // Buscador por palabra clave
         if ($search = $request->input('q')) {
@@ -244,7 +255,7 @@ class PortalController extends Controller
         // Vacantes similares de la misma área
         $vacantesSimilares = Oferta::with(['empresa', 'area'])
             ->where('estado', 'PUBLICADA')
-            ->where('id', '!=', $oferta->id)
+            ->where('id_ofertas', '!=', $oferta->id)
             ->where('area_id', $oferta->area_id)
             ->limit(3)
             ->get();
@@ -317,7 +328,7 @@ class PortalController extends Controller
     public function perfilEstudiante($id)
     {
         $estudiante = Estudiante::with(['user', 'habilidades'])
-            ->where('id', $id)
+            ->where('id_estudiantes', $id)
             ->orWhere('user_id', $id)
             ->firstOrFail();
 
@@ -370,9 +381,7 @@ class PortalController extends Controller
             'user',
             'ofertas' => fn($q) => $q->where('estado', 'PUBLICADA')->with('area')->orderBy('created_at', 'desc')
         ])
-        ->where('id', $id)
-        ->orWhere('user_id', $id)
-        ->firstOrFail();
+        ->findOrFail($id);
 
         $siguiendo = auth()->check()
             ? \App\Models\EmpresaSeguidor::where('user_id', auth()->id())->where('empresa_id', $empresa->id)->exists()
@@ -450,7 +459,7 @@ class PortalController extends Controller
      */
     public function verReel($id)
     {
-        ReelOferta::where('id', $id)->increment('vistas_count');
+        ReelOferta::where('id_reels_ofertas', $id)->increment('vistas_count');
         return response()->json(['ok' => true]);
     }
 
@@ -459,8 +468,8 @@ class PortalController extends Controller
      */
     public function likeReel($id)
     {
-        ReelOferta::where('id', $id)->increment('likes_count');
-        $likes = ReelOferta::where('id', $id)->value('likes_count');
+        ReelOferta::where('id_reels_ofertas', $id)->increment('likes_count');
+        $likes = ReelOferta::where('id_reels_ofertas', $id)->value('likes_count');
         return response()->json(['ok' => true, 'likes' => $likes]);
     }
 
@@ -511,7 +520,7 @@ class PortalController extends Controller
         if (!\Illuminate\Support\Facades\Schema::hasTable('citas_validacion')) {
             \Illuminate\Support\Facades\DB::statement("
                 CREATE TABLE IF NOT EXISTS citas_validacion (
-                    id SERIAL PRIMARY KEY,
+                    id_citas_validacion SERIAL PRIMARY KEY,
                     empresa_nombre VARCHAR(200) NOT NULL,
                     nit VARCHAR(50),
                     representante VARCHAR(150) NOT NULL,

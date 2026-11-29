@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 import React, { useState, useRef, useEffect } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -106,11 +107,11 @@ export default function Directo({ otroUser = {}, mensajes = [] }) {
 
                         <div className="flex items-center gap-3">
                             <img
-                                src={
+                                src={publicAsset(
                                     (isOtherAnEmpresa && otroUser.empresa.logo_url) ||
                                     otroUser.avatar_url ||
                                     `https://ui-avatars.com/api/?name=${encodeURIComponent(displayName)}&background=2563eb&color=fff&bold=true`
-                                }
+                                )}
                                 alt="Avatar"
                                 className="w-11 h-11 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
                             />

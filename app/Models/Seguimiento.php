@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Seguimiento extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'seguimientos';
+
+    protected $primaryKey = 'id_seguimientos';
     const UPDATED_AT = null;
 
     protected $fillable = [

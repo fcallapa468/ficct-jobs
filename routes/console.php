@@ -11,7 +11,7 @@ Artisan::command('ficct:setup-tabs-permisos', function () {
     $this->info('Configurando permisos de pestañas Reels y Calificaciones...');
 
     $pReels = \App\Models\Permiso::firstOrCreate(['slug' => 'estudiante.reels'], [
-        'nombre' => 'Reels Convocatorias',
+        'nombre' => 'Reels',
         'ruta' => '/dashboard?tab=reels',
         'icono' => '🎬',
         'orden' => 5,
@@ -28,11 +28,11 @@ Artisan::command('ficct:setup-tabs-permisos', function () {
 
     $rolEstudiante = \App\Models\Rol::find(3);
     if ($rolEstudiante) {
-        if (!$rolEstudiante->permisos()->where('permisos.id', $pReels->id)->exists()) {
+        if (!$rolEstudiante->permisos()->where('permisos.id_permisos', $pReels->id)->exists()) {
             $rolEstudiante->permisos()->attach($pReels->id);
             $this->line('✓ Permiso Reels asignado a Estudiante');
         }
-        if (!$rolEstudiante->permisos()->where('permisos.id', $pCalif->id)->exists()) {
+        if (!$rolEstudiante->permisos()->where('permisos.id_permisos', $pCalif->id)->exists()) {
             $rolEstudiante->permisos()->attach($pCalif->id);
             $this->line('✓ Permiso Calificaciones asignado a Estudiante');
         }
@@ -40,7 +40,7 @@ Artisan::command('ficct:setup-tabs-permisos', function () {
 
     $rolDirector = \App\Models\Rol::find(1);
     if ($rolDirector) {
-        if (!$rolDirector->permisos()->where('permisos.id', $pCalif->id)->exists()) {
+        if (!$rolDirector->permisos()->where('permisos.id_permisos', $pCalif->id)->exists()) {
             $rolDirector->permisos()->attach($pCalif->id);
             $this->line('✓ Permiso Calificaciones asignado a Director');
         }

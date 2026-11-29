@@ -1,3 +1,5 @@
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useRef } from 'react';
 import { Head, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '@/Layouts/DashboardLayout';
@@ -153,7 +155,7 @@ export default function Edit({ mustVerifyEmail, status, estudiante, empresa }) {
                             </div>
                             <div className="mt-2 flex items-center gap-4">
                                 <img
-                                    src={photoPreview || user.avatar_url || 'https://ui-avatars.com/api/?name=User'}
+                                    src={publicAsset(photoPreview || user.avatar_url || 'https://ui-avatars.com/api/?name=User')}
                                     onError={(e) => {
                                         e.currentTarget.src = `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'User')}&background=2563eb&color=fff&bold=true`;
                                     }}
@@ -281,9 +283,7 @@ export default function Edit({ mustVerifyEmail, status, estudiante, empresa }) {
                                             onChange={(e) => profileForm.setData('carrera', e.target.value)}
                                             className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                         >
-                                            <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                            <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                            <option value="Ingeniería en Redes y Telecomunicaciones">Ingeniería en Redes y Telecomunicaciones</option>
+                                            <CarreraOptions />
                                         </select>
                                     </div>
 

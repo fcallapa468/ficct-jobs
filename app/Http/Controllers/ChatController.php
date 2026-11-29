@@ -121,7 +121,7 @@ class ChatController extends Controller
                         'estudiante.user',
                         'entrevistas',
                         'mensajes' => fn ($m) => $m->latest()->limit(1),
-                    ])->orderBy('id', 'desc');
+                    ])->orderBy('id_postulaciones', 'desc');
                 },
             ])
             ->where('empresa_id', $empresa ? $empresa->id : 0)

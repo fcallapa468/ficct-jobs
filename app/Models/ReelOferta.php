@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class ReelOferta extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'reels_ofertas';
+
+    protected $primaryKey = 'id_reels_ofertas';
 
     protected $fillable = [
         'empresa_id',

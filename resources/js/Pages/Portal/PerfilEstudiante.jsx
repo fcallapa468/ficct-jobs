@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -145,7 +146,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                             <div className="flex flex-col sm:flex-row sm:items-end gap-4">
                                 <div className="relative -mt-16 sm:-mt-20 shrink-0">
                                     <img
-                                        src={user.foto_perfil || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'Estudiante')}&background=0284c7&color=fff&bold=true`}
+                                        src={publicAsset(user.foto_perfil || `https://ui-avatars.com/api/?name=${encodeURIComponent(user.name || 'Estudiante')}&background=0284c7&color=fff&bold=true`)}
                                         alt={user.name}
                                         className="w-28 h-28 sm:w-32 sm:h-32 rounded-3xl object-cover border-4 border-theme-card shadow-xl bg-theme-card"
                                     />
@@ -365,7 +366,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                             </h2>
                             <div className="p-4 rounded-2xl bg-theme-bg border border-theme-border flex items-start gap-3.5">
                                 <img
-                                    src="/images/logo/ficct.png"
+                                    src={publicAsset('/images/logo/ficct.png')}
                                     alt="FICCT"
                                     className="w-10 h-10 object-contain shrink-0 mt-0.5"
                                 />
@@ -501,7 +502,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                                         <div className="flex items-start gap-3">
                                             {h.empresa_logo ? (
                                                 <img
-                                                    src={h.empresa_logo}
+                                                    src={publicAsset(h.empresa_logo)}
                                                     alt={h.empresa}
                                                     className="w-10 h-10 rounded-xl object-contain border border-theme-border bg-theme-bg p-1 shrink-0"
                                                 />

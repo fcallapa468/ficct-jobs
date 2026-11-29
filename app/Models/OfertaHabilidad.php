@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class OfertaHabilidad extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'oferta_habilidades';
+
+    protected $primaryKey = 'id_oferta_habilidades';
     public $timestamps = false;
 
     protected $fillable = [

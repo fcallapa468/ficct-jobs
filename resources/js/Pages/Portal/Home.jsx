@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -61,19 +62,21 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
             {/* ========================================================= */}
             {/* HERO SECTION DE ALTO IMPACTO */}
             {/* ========================================================= */}
-            <section className="relative overflow-hidden bg-gradient-to-b from-slate-950 via-slate-900 to-slate-900 pt-10 pb-16 sm:pt-14 sm:pb-20 text-white border-b border-slate-800">
-                {/* Elementos ambientales de fondo */}
-                <div className="absolute inset-0 pointer-events-none opacity-20">
-                    <div className="absolute -top-32 -right-32 w-96 h-96 rounded-full bg-blue-600 blur-3xl"></div>
-                    <div className="absolute top-48 -left-32 w-80 h-80 rounded-full bg-indigo-600 blur-3xl"></div>
+            <section className="bg-theme-bg pb-6 sm:pb-8">
+                <div className="relative h-72 overflow-hidden bg-slate-950 sm:h-[28rem] lg:h-[clamp(35rem,32vw,44rem)]">
+                    <img
+                        src={publicAsset('/images/ficct-fondo.jpg')}
+                        alt=""
+                        className="pointer-events-none absolute inset-0 h-full w-full object-cover object-[60%_55%] lg:object-[center_55%]"
+                    />
                 </div>
 
-                <div className="relative max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
+                <div className="relative mx-auto -mt-8 max-w-6xl px-4 text-center sm:-mt-20 sm:px-6 lg:-mt-[clamp(8rem,calc(17vw_-_2.5rem),21rem)] lg:px-8">
                     {/* CARRUSEL DE COMUNICADOS & CONVOCATORIAS DE LA CARRERA */}
                     <ComunicadosCarousel comunicados={comunicados} />
 
                     {/* BUSCADOR HERO ELEGANTE */}
-                    <div className="max-w-2xl mx-auto bg-white/10 backdrop-blur-md p-2 rounded-2xl border border-white/20 shadow-2xl">
+                    <div className="max-w-2xl mx-auto bg-theme-card p-2 rounded-2xl border border-theme-border shadow-sm">
                         <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2">
                             <div className="relative flex-grow">
                                 <span className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400">
@@ -98,13 +101,13 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                     </div>
 
                     {/* Sugerencias Rápidas */}
-                    <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-slate-300">
+                    <div className="mt-5 flex flex-wrap items-center justify-center gap-1.5 text-xs text-theme-text/80">
                         <span className="opacity-70 font-medium">Búsquedas sugeridas:</span>
                         {['Backend', 'Frontend', 'Pasantía', 'Redes', 'Ciberseguridad', 'Data Science'].map((tag) => (
                             <Link
                                 key={tag}
                                 href={route('ofertas', { q: tag })}
-                                className="px-2.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-slate-200 hover:text-white transition-all border border-white/10"
+                                className="px-2.5 py-0.5 rounded-full bg-theme-card hover:bg-blue-500/10 text-theme-text transition-all border border-theme-border"
                             >
                                 {tag}
                             </Link>
@@ -148,7 +151,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                                     <div className="flex items-start justify-between gap-3 mb-3">
                                         <div className="flex items-center gap-2.5 min-w-0">
                                             <img
-                                                src={oferta.empresa?.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(oferta.empresa?.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                                src={publicAsset(oferta.empresa?.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(oferta.empresa?.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`)}
                                                 alt="Logo"
                                                 className="w-10 h-10 rounded-xl object-cover border border-theme-border shadow-xs shrink-0"
                                             />
@@ -302,7 +305,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                                 className="p-3.5 rounded-2xl bg-theme-bg/80 hover:bg-theme-bg border border-theme-border hover:border-blue-500/50 hover:shadow-md transition-all flex items-center gap-3 group"
                             >
                                 <img
-                                    src={emp.logo_url && !emp.logo_url.includes('name=Empresa') ? emp.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                                    src={publicAsset(emp.logo_url && !emp.logo_url.includes('name=Empresa') ? emp.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`)}
                                     alt={emp.nombre_comercial}
                                     className="w-9 h-9 rounded-xl object-cover border border-theme-border/60 shrink-0 shadow-xs"
                                 />

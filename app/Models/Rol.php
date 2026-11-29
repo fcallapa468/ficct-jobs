@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Rol extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'roles';
+
+    protected $primaryKey = 'id_roles';
     public $timestamps = false;
 
     protected $fillable = [

@@ -4,6 +4,7 @@ use App\Http\Controllers\ProfileController;
 use App\Http\Controllers\PortalController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\ChatController;
+use App\Http\Controllers\StripePaymentController;
 use App\Http\Controllers\Auth\SocialLoginController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,6 +20,10 @@ use Illuminate\Support\Facades\Route;
 
 // Página de Inicio
 Route::get('/', [PortalController::class, 'home'])->name('home');
+
+Route::get('/storage/{directory}/{file}', [PortalController::class, 'publicMedia'])
+    ->where('directory', 'banners|logos|productos|profile-photos|comunicados|reel-covers')
+    ->where('file', '[a-zA-Z0-9_-]+\.(?i:jpg|jpeg|png|gif|webp|avif)');
 
 // Explorador de Ofertas Laborales (Catálogo con filtros)
 Route::get('/ofertas', [PortalController::class, 'ofertas'])->name('ofertas');
@@ -55,6 +60,9 @@ Route::middleware(['auth'])->group(function () {
     
     // Panel de Control Unificado
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::post('/dashboard/reels', [DashboardController::class, 'storeReel'])->name('dashboard.reels.store');
+    Route::post('/dashboard/reels/{id}/portada', [DashboardController::class, 'guardarPortadaReel'])->name('dashboard.reels.cover');
+    Route::delete('/dashboard/reels/{id}', [DashboardController::class, 'retirarReel'])->name('dashboard.reels.destroy');
 
     // Gestión de vacantes por empresas
     Route::post('/dashboard/ofertas', [DashboardController::class, 'storeOferta'])->name('dashboard.ofertas.store');
@@ -78,8 +86,14 @@ Route::middleware(['auth'])->group(function () {
     Route::post('/dashboard/ofertas/{id}/moderar', [DashboardController::class, 'moderarOferta'])->name('dashboard.ofertas.moderar');
     Route::post('/dashboard/empresas/{id}/verificar', [DashboardController::class, 'toggleVerificarEmpresa'])->name('dashboard.empresas.verificar');
     Route::post('/dashboard/empresas/{id}/moderar', [DashboardController::class, 'moderarEmpresa'])->name('dashboard.empresas.moderar');
+    Route::post('/dashboard/empresas/{id}/suscripcion', [DashboardController::class, 'actualizarSuscripcionEmpresa'])->name('dashboard.empresas.suscripcion');
     Route::patch('/dashboard/citas/{id}/estado', [DashboardController::class, 'actualizarEstadoCita'])->name('dashboard.citas.estado');
     Route::post('/dashboard/estudiantes/{id}/validar-cv', [DashboardController::class, 'validarCvEstudiante'])->name('dashboard.estudiantes.validar_cv');
+
+    // Pasarela de Pagos Stripe (Suscripciones Empresas)
+    Route::post('/dashboard/pagos/stripe/checkout', [StripePaymentController::class, 'createCheckoutSession'])->name('stripe.checkout');
+    Route::get('/dashboard/pagos/stripe/success', [StripePaymentController::class, 'success'])->name('stripe.success');
+    Route::get('/dashboard/pagos/stripe/cancel', [StripePaymentController::class, 'cancel'])->name('stripe.cancel');
 
     // Gestión de Comunicados y Banners de Portada (Director y Secretaría)
     Route::post('/dashboard/comunicados', [DashboardController::class, 'storeComunicado'])->name('dashboard.comunicados.store');

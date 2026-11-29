@@ -105,50 +105,75 @@ Route::prefix('v1')->group(function () {
         ]);
     });
 
-    // PASARELA DE PAGOS SIMULADA / TRANSACCIONES (Requisito 10)
+    // PASARELA DE PAGOS SIMULADA / TRANSACCIONES QR (Requisito 10)
     Route::post('pagos/simular', function (Request $request) {
         $validated = $request->validate([
-            'empresa_id' => 'required|exists:empresas,id',
-            'plan_id' => 'required|exists:planes,id',
-            'metodo_pago' => 'required|in:QR_PAGOFACIL,TARJETA,TRANSFERENCIA',
+            'empresa_id' => 'required|exists:empresas,id_empresas',
+            'plan_id' => 'required|exists:planes,id_planes',
+            'metodo_pago' => 'required|in:QR_PAGOFACIL,TARJETA,TRANSFERENCIA,QR,QR_SIMPLE',
         ]);
 
         $plan = Plan::findOrFail($validated['plan_id']);
 
         // Crear o renovar suscripción
-        $suscripcion = Suscripcion::create([
-            'empresa_id' => $validated['empresa_id'],
-            'plan_id' => $plan->id,
-            'fecha_inicio' => now(),
-            'fecha_fin' => now()->addDays($plan->duracion_dias ?: 30),
-            'ofertas_publicadas' => 0,
-            'estado' => 'ACTIVA',
-        ]);
+        $suscripcionActiva = Suscripcion::where('empresa_id', $validated['empresa_id'])
+            ->where('estado', 'ACTIVA')
+            ->latest('id_suscripciones')
+            ->first();
 
-        // Registrar pago
+        if ($suscripcionActiva && (int) $suscripcionActiva->plan_id === (int) $plan->id) {
+            $fechaBase = \Carbon\Carbon::parse($suscripcionActiva->fecha_fin);
+            $nuevaFechaFin = $fechaBase->isFuture() 
+                ? $fechaBase->addDays($plan->duracion_dias ?: 30) 
+                : now()->addDays($plan->duracion_dias ?: 30);
+
+            $suscripcionActiva->update([
+                'fecha_fin' => $nuevaFechaFin,
+                'ofertas_publicadas' => 0,
+                'estado' => 'ACTIVA',
+            ]);
+            $suscripcion = $suscripcionActiva;
+        } else {
+            Suscripcion::where('empresa_id', $validated['empresa_id'])
+                ->where('estado', 'ACTIVA')
+                ->update(['estado' => 'VENCIDA']);
+
+            $suscripcion = Suscripcion::create([
+                'empresa_id' => $validated['empresa_id'],
+                'plan_id' => $plan->id,
+                'fecha_inicio' => now(),
+                'fecha_fin' => now()->addDays($plan->duracion_dias ?: 30),
+                'ofertas_publicadas' => 0,
+                'estado' => 'ACTIVA',
+            ]);
+        }
+
+        // Registrar pago (método QR BNB compatible con el check constraint)
+        $metodoPagoDb = in_array($validated['metodo_pago'], ['QR', 'QR_PAGOFACIL', 'QR_SIMPLE']) ? 'QR' : $validated['metodo_pago'];
+
         $pago = Pago::create([
             'empresa_id' => $validated['empresa_id'],
             'suscripcion_id' => $suscripcion->id,
             'monto' => $plan->precio,
-            'metodo_pago' => $validated['metodo_pago'],
-            'referencia_pago' => 'TX-' . strtoupper(uniqid()),
-            'estado' => 'COMPLETADO',
+            'metodo_pago' => $metodoPagoDb,
+            'referencia_pago' => 'BNB-QR-' . strtoupper(uniqid()),
+            'estado' => 'APROBADO',
         ]);
 
         // Registrar en bitácora
         BitacoraAcceso::registrar(
-            auth()->id(),
+            auth()->id() ?: ($request->user() ? $request->user()->id : null),
             'PAGO_SUSCRIPCION',
-            "Pago de {$plan->precio} BOB registrado con éxito para plan {$plan->nombre} (Ref: {$pago->referencia_pago})"
+            "Pago de {$plan->precio} BOB registrado con éxito mediante QR Simple BNB para plan {$plan->nombre} (Ref: {$pago->referencia_pago})"
         );
 
         return response()->json([
             'status' => 'success',
-            'message' => 'Transacción procesada correctamente.',
+            'message' => 'Transacción QR procesada correctamente.',
             'data' => [
                 'pago' => $pago,
                 'suscripcion' => $suscripcion,
             ],
         ], 201);
-    });
+    })->name('api.pagos.simular');
 });

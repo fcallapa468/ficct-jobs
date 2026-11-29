@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, useForm, usePage, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -76,6 +77,7 @@ export default function DetalleOferta({
     const isEstudiante = user?.rol_id === 3 || user?.rol_nombre === 'ESTUDIANTE' || user?.rol?.nombre === 'ESTUDIANTE';
 
     const empresa = oferta?.empresa || {};
+    const empresaPerfilUrl = empresa.id ? route('empresas.perfil', empresa.id) : route('empresas.bienvenida');
     const redes = typeof empresa?.redes_sociales === 'object' && empresa?.redes_sociales !== null
         ? empresa.redes_sociales
         : {};
@@ -177,9 +179,9 @@ export default function DetalleOferta({
                     <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
                         {/* Izquierda: Logo y Título */}
                         <div className="flex items-start sm:items-center gap-4">
-                            <Link href={route('empresas.perfil', empresa.id || 1)} className="shrink-0 group">
+                            <Link href={empresaPerfilUrl} className="shrink-0 group">
                                 <img
-                                    src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                    src={publicAsset(empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`)}
                                     alt={empresa.nombre_comercial}
                                     className="w-16 h-16 sm:w-20 sm:h-20 rounded-2xl object-cover border border-theme-border shadow-md group-hover:scale-105 transition-transform"
                                 />
@@ -568,14 +570,14 @@ export default function DetalleOferta({
                         {/* TARJETA 3: PERFIL DE LA EMPRESA (Hacer clic en cualquier parte lleva al perfil) */}
                         {/* ========================================================= */}
                         <div
-                            onClick={() => router.visit(route('empresas.perfil', empresa.id || 1))}
+                            onClick={() => router.visit(empresaPerfilUrl)}
                             className="bg-theme-card border border-theme-border hover:border-blue-500/50 hover:shadow-lg rounded-3xl p-6 shadow-xs space-y-4 cursor-pointer transition-all group"
                             title={`Ver perfil de ${empresa.nombre_comercial || 'la empresa'}`}
                         >
                             {/* Logo + Nombre */}
                             <div className="flex items-center gap-3.5">
                                 <img
-                                    src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                    src={publicAsset(empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`)}
                                     alt={empresa.nombre_comercial}
                                     className="w-12 h-12 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0 group-hover:scale-105 transition-transform"
                                 />

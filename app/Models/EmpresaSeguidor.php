@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class EmpresaSeguidor extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'empresa_seguidores';
+
+    protected $primaryKey = 'id_empresa_seguidores';
 
     protected $fillable = [
         'user_id',
@@ -18,11 +22,11 @@ class EmpresaSeguidor extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function empresa()
     {
-        return $this->belongsTo(Empresa::class);
+        return $this->belongsTo(Empresa::class, 'empresa_id');
     }
 }

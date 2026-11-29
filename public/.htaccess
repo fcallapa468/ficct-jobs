@@ -4,7 +4,7 @@
     </IfModule>
 
     RewriteEngine On
-    RewriteBase /inf513/grupo09sc/web/public/
+
 
     # Handle Authorization Header
     RewriteCond %{HTTP:Authorization} .

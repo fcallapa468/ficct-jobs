@@ -1,3 +1,5 @@
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
@@ -16,8 +18,6 @@ import {
     ShieldCheckIcon,
     ArrowDownTrayIcon,
     StarIcon,
-    VideoCameraIcon,
-    SparklesIcon,
     CheckBadgeIcon,
 } from '../../Components/Icons';
 import ReelsCarousel from '../../Components/ReelsCarousel';
@@ -170,7 +170,6 @@ export default function Estudiante({
     // Pestaña activa ('tablero' | 'perfil' | 'postulaciones' | 'reels' | 'calificaciones')
     const [activeTab, setActiveTab] = useState(initialTab || 'tablero');
     const [califSearch, setCalifSearch] = useState('');
-    const [selectedReelVideo, setSelectedReelVideo] = useState(null);
 
     // Sincronizar con parámetro URL e initialTab
     useEffect(() => {
@@ -262,38 +261,15 @@ export default function Estudiante({
     const [savingProfile, setSavingProfile] = useState(false);
     const [showPreviewModal, setShowPreviewModal] = useState(false);
 
-    // Calcular porcentaje de perfil completado
-    const calcCompletion = () => {
-        let score = 0;
-        let total = 8;
-        if (formProfile.nombres && formProfile.apellidos) score++;
-        if (formProfile.subtitulo_profesion) score++;
-        if (formProfile.cv_filename || formProfile.cv_pdf || estudiante?.cv_url) score++;
-        if (formProfile.ci && formProfile.telefono) score++;
-        if (formProfile.perfil_profesional) score++;
-        if (formProfile.carrera && formProfile.ru) score++;
-        if (formProfile.experiencia_laboral) score++;
-        if (formProfile.cursos_certificaciones) score++;
-        return Math.round((score / total) * 100);
-    };
-
-    // Variables de verificación de atributos obligatorios y filtro institucional
-    const hasCi = Boolean((formProfile.ci || user?.ci || estudiante?.ci || '').trim());
-    const hasRu = Boolean((formProfile.ru || estudiante?.ru || estudiante?.registro_universitario || '').trim());
-    const hasTelefono = Boolean((formProfile.telefono || user?.telefono || '').trim());
-    const hasCarrera = Boolean((formProfile.carrera || estudiante?.carrera || '').trim());
-    const hasSemestre = Boolean(formProfile.semestre || estudiante?.semestre);
+    const pendingProfileFields = [
+        { label: 'Cédula de identidad (CI)', step: 1, value: user?.ci ?? estudiante?.ci },
+        { label: 'Celular', step: 1, value: user?.telefono },
+        { label: 'Registro universitario (RU)', step: 2, value: estudiante?.ru ?? estudiante?.registro_universitario },
+        { label: 'Carrera', step: 2, value: estudiante?.carrera },
+        { label: 'Semestre', step: 2, value: estudiante?.semestre },
+    ].filter(({ value }) => !String(value ?? '').trim());
     const hasCv = Boolean(formProfile.cv_filename || formProfile.cv_pdf || estudiante?.cv_url);
     const cvStatus = estudiante?.cv_estado || (estudiante?.cv_url ? 'PENDIENTE' : 'SIN_CV');
-
-    let completedMandatory = 0;
-    if (hasCi) completedMandatory++;
-    if (hasRu) completedMandatory++;
-    if (hasTelefono) completedMandatory++;
-    if (hasCarrera) completedMandatory++;
-    if (hasSemestre) completedMandatory++;
-    if (hasCv) completedMandatory++;
-    const mandatoryPercentage = Math.round((completedMandatory / 6) * 100);
 
     // Manejador de cambio de foto
     const handlePhotoChange = (e) => {
@@ -598,7 +574,7 @@ export default function Estudiante({
                     : activeTab === 'postulaciones'
                     ? 'Mis Postulaciones'
                     : activeTab === 'reels'
-                    ? 'Convocatorias en Video (Reels)'
+                    ? 'Reels'
                     : 'Calificaciones y Reputación de Empresas'
             }
             subtitle={
@@ -609,7 +585,7 @@ export default function Estudiante({
                     : activeTab === 'postulaciones'
                     ? 'Seguimiento en tiempo real de tus candidaturas laborales'
                     : activeTab === 'reels'
-                    ? 'Explora vacantes y cultura corporativa en videos verticales 9:16'
+                    ? 'Videos de empresas, tecnología y aprendizaje'
                     : 'Evaluaciones y experiencias confidenciales compartidas por estudiantes y pasantes de la FICCT'
             }
         >
@@ -689,12 +665,12 @@ export default function Estudiante({
                                         <div className="flex items-start sm:items-center gap-4 flex-1">
                                             <div className="w-20 h-20 min-w-[80px] min-h-[80px] max-w-[80px] max-h-[80px] rounded-2xl overflow-hidden border border-theme-border shrink-0 bg-white p-1 flex items-center justify-center shadow-xs">
                                                 <img
-                                                    src={
+                                                    src={publicAsset(
                                                         job.empresa?.logo_url ||
                                                         `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                             job.empresa?.nombre_comercial || 'Empresa'
                                                         )}&background=0D8ABC&color=fff&size=160&bold=true`
-                                                    }
+                                                    )}
                                                     alt="Logo"
                                                     className="w-full h-full object-contain"
                                                 />
@@ -733,7 +709,7 @@ export default function Estudiante({
                                                     <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 border border-blue-200 dark:border-blue-900">
                                                         {vacantesDisponibles} vacante(s) disponible(s)
                                                     </span>
-                                                    {job.salario && (
+                                                    {Number(job.salario) > 0 && (
                                                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900">
                                                             Bs. {job.salario}
                                                         </span>
@@ -823,59 +799,28 @@ export default function Estudiante({
                         </div>
                     </div>
 
-                    {/* RECOMENDACIÓN DE COMPLETAR PERFIL PARA VISTO BUENO INSTITUCIONAL */}
-                    <div className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm space-y-4">
-                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                            <div className="flex items-center gap-3">
-                                <span className="p-2.5 rounded-2xl bg-amber-500/10 text-amber-600 dark:text-amber-400 text-xl shrink-0">
-                                    💡
-                                </span>
-                                <div>
-                                    <h4 className="text-sm font-black text-theme-text">
-                                        Recomendación: Completa tus datos para Aprobación Institucional
-                                    </h4>
-                                </div>
-                            </div>
+                    {pendingProfileFields.length > 0 && (
+                        <section aria-labelledby="profile-pending-heading" className="bg-theme-card border border-theme-border rounded-3xl p-5 shadow-sm space-y-3">
+                            <h3 id="profile-pending-heading" className="text-sm font-black text-rose-700 dark:text-rose-300">
+                                Datos pendientes del perfil
+                            </h3>
+                            <ul className="flex flex-wrap gap-2">
+                                {pendingProfileFields.map(({ label, step }) => (
+                                    <li key={label}>
+                                        <button
+                                            type="button"
+                                            onClick={() => setWizardStep(step)}
+                                            className="flex items-center gap-2 rounded-xl border border-rose-300 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-800 hover:bg-rose-100 dark:border-rose-800 dark:bg-rose-950/30 dark:text-rose-300 dark:hover:bg-rose-950/60"
+                                        >
+                                            <span aria-hidden="true" className="h-3 w-3 rounded-sm border border-current" />
+                                            {label}
+                                        </button>
+                                    </li>
+                                ))}
+                            </ul>
+                        </section>
+                    )}
 
-                            <span className="text-xs font-bold text-theme-text/70 shrink-0">
-                                Paso {wizardStep} de 4
-                            </span>
-                        </div>
-
-                        {/* Barra de progreso de obligatorios */}
-                        <div className="w-full bg-theme-bg rounded-full h-2 overflow-hidden border border-theme-border">
-                            <div
-                                className={`h-full transition-all duration-500 ${
-                                    mandatoryPercentage === 100 ? 'bg-emerald-500' : 'bg-blue-600'
-                                }`}
-                                style={{ width: `${mandatoryPercentage}%` }}
-                            />
-                        </div>
-
-                        {/* Indicadores de atributos obligatorios requeridos */}
-                        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCi ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasCi ? '✓ CI Registrado' : '⚠️ CI Requerido'}</span>
-                            </div>
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasRu ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasRu ? '✓ RU Registrado' : '⚠️ RU Requerido'}</span>
-                            </div>
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasTelefono ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasTelefono ? '✓ Celular' : '⚠️ Celular Requerido'}</span>
-                            </div>
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCarrera ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasCarrera ? '✓ Carrera FICCT' : '⚠️ Carrera Requerida'}</span>
-                            </div>
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasSemestre ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasSemestre ? '✓ Semestre' : '⚠️ Semestre Requerido'}</span>
-                            </div>
-                            <div className={`p-2 rounded-xl border text-center text-[10px] font-bold ${hasCv ? 'bg-emerald-50/60 dark:bg-emerald-950/20 border-emerald-300/50 dark:border-emerald-800 text-emerald-800 dark:text-emerald-300' : 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-300/50 dark:border-rose-800 text-rose-700 dark:text-rose-300'}`}>
-                                <span>{hasCv ? '✓ CV en PDF' : '⚠️ CV en PDF Requerido'}</span>
-                            </div>
-                        </div>
-                    </div>
-
-                    {/* BARRA DE PROGRESO DE 4 PASOS (STEPPER TRABAJITO) */}
                     <div className="bg-theme-card border border-theme-border rounded-2xl p-4 shadow-xs">
                         <div className="grid grid-cols-4 gap-2 text-center">
                             {[
@@ -885,24 +830,22 @@ export default function Estudiante({
                                 { step: 4, label: 'Información Complementaria' },
                             ].map((s) => {
                                 const isCurrent = wizardStep === s.step;
-                                const isDone = wizardStep > s.step;
                                 return (
                                     <button
                                         key={s.step}
                                         type="button"
                                         onClick={() => setWizardStep(s.step)}
+                                        aria-current={isCurrent ? 'step' : undefined}
                                         className="flex flex-col items-center gap-1.5 group cursor-pointer"
                                     >
                                         <div
                                             className={`w-7 h-7 rounded-full flex items-center justify-center font-bold text-xs transition-all ${
                                                 isCurrent
                                                     ? 'bg-cyan-600 text-white shadow-md ring-4 ring-cyan-100 dark:ring-cyan-900/40'
-                                                    : isDone
-                                                    ? 'bg-emerald-600 text-white'
                                                     : 'bg-theme-bg border border-theme-border text-theme-text/40'
                                             }`}
                                         >
-                                            {isDone ? '✓' : s.step}
+                                            {s.step}
                                         </div>
                                         <span
                                             className={`text-[11px] font-bold ${
@@ -928,18 +871,19 @@ export default function Estudiante({
                                     <h3 className="text-base font-black text-theme-text">Perfil Personal</h3>
                                     <span className="text-xs text-theme-text/50">Paso 1 de 4</span>
                                 </div>
+                                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">Completa tu cédula y celular para mantener actualizados tus datos de contacto.</p>
 
                                 {/* FOTO DE PERFIL */}
                                 <div className="flex flex-col items-center justify-center gap-3 py-2">
                                     <span className="text-xs font-bold text-theme-text/70">Foto de perfil</span>
                                     <div className="relative group">
                                         <img
-                                            src={
+                                            src={publicAsset(
                                                 formProfile.foto_preview ||
                                                 `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                     user?.name || 'Alumno'
                                                 )}&background=0D8ABC&color=fff`
-                                            }
+                                            )}
                                             alt="Foto"
                                             className="w-24 h-24 rounded-full object-cover border-4 border-theme-card shadow-md"
                                         />
@@ -1445,6 +1389,7 @@ export default function Estudiante({
                                     <h3 className="text-base font-black text-theme-text">Formación Académica</h3>
                                     <span className="text-xs text-theme-text/50">Paso 2 de 4</span>
                                 </div>
+                                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">Revisa que tu RU, carrera y semestre coincidan con tu registro universitario.</p>
 
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                                     <div>
@@ -1474,12 +1419,7 @@ export default function Estudiante({
                                             onChange={(e) => setFormProfile({ ...formProfile, carrera: e.target.value })}
                                             className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
                                         >
-                                            <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                            <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                            <option value="Ingeniería en Redes y Telecomunicaciones">
-                                                Ingeniería en Redes y Telecomunicaciones
-                                            </option>
-                                            <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                            <CarreraOptions />
                                         </select>
                                     </div>
 
@@ -1558,6 +1498,7 @@ export default function Estudiante({
                                     <h3 className="text-base font-black text-theme-text">Experiencia Laboral & Prácticas</h3>
                                     <span className="text-xs text-theme-text/50">Paso 3 de 4</span>
                                 </div>
+                                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">Describe tus prácticas, empleos o proyectos académicos y qué tareas realizaste.</p>
 
                                 <div>
                                     <label className="block text-xs font-bold text-theme-text mb-1">
@@ -1606,6 +1547,7 @@ export default function Estudiante({
                                     <h3 className="text-base font-black text-theme-text">Información Complementaria</h3>
                                     <span className="text-xs text-theme-text/50">Paso 4 de 4</span>
                                 </div>
+                                <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">Incluye los idiomas que manejas y los cursos o certificaciones que quieras destacar.</p>
 
                                 <div>
                                     <label className="block text-xs font-bold text-theme-text mb-1">Idiomas</label>
@@ -1773,12 +1715,12 @@ export default function Estudiante({
                                                 <div className="flex items-center gap-3.5 md:w-5/12 pl-3">
                                                     <div className="w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] rounded-2xl overflow-hidden border border-theme-border/80 shrink-0 bg-white p-1 flex items-center justify-center shadow-xs group-hover:scale-105 transition-transform">
                                                         <img
-                                                            src={
+                                                            src={publicAsset(
                                                                 p.oferta?.empresa?.logo_url ||
                                                                 `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                     p.oferta?.empresa?.nombre_comercial || 'E'
                                                                 )}&background=0D8ABC&color=fff&size=160&bold=true`
-                                                            }
+                                                            )}
                                                             alt="Logo"
                                                             className="w-full h-full object-contain"
                                                         />
@@ -1954,128 +1896,14 @@ export default function Estudiante({
             {/* ========================================================================= */}
             {activeTab === 'reels' && (
                 <div className="space-y-6">
-                    {/* ENCABEZADO REELS */}
-                    <div className="bg-gradient-to-r from-rose-600 via-pink-600 to-indigo-700 rounded-3xl p-6 sm:p-8 text-white shadow-lg relative overflow-hidden">
-                        <div className="absolute right-0 top-0 bottom-0 w-1/3 bg-white/5 backdrop-blur-3xl transform skew-x-12 pointer-events-none" />
-                        <div className="relative z-10 max-w-2xl space-y-2">
-                            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/20 backdrop-blur-md text-xs font-black tracking-wider uppercase">
-                                <SparklesIcon className="w-3.5 h-3.5" />
-                                <span>Convocatorias en Video 9:16</span>
-                            </div>
-                            <h2 className="text-2xl sm:text-3xl font-black tracking-tight">
-                                Conoce el ambiente laboral en video
-                            </h2>
-                            <p className="text-sm text-white/90 leading-relaxed font-medium">
-                                Empresas asociadas a la FICCT presentan sus equipos, proyectos de innovación y vacantes abiertas a través de historias rápidas.
-                            </p>
-                        </div>
-                    </div>
-
-                    {/* CARRUSEL Y VISOR DE REELS */}
-                    {reels && reels.length > 0 ? (
-                        <div className="space-y-6">
-                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm">
-                                <h3 className="text-base font-extrabold text-theme-text mb-4 flex items-center gap-2">
-                                    <VideoCameraIcon className="w-5 h-5 text-rose-500" />
-                                    <span>Carrusel Rápido de Historias</span>
-                                </h3>
-                                <ReelsCarousel reels={reels} />
-                            </div>
-
-                            {/* GRID DETALLADO DE REELS */}
-                            <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <h3 className="text-base font-extrabold text-theme-text flex items-center gap-2">
-                                        <BriefcaseIcon className="w-5 h-5 text-blue-600 dark:text-blue-400" />
-                                        <span>Catálogo de Convocatorias en Video ({reels.length})</span>
-                                    </h3>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-                                    {reels.map((reel) => (
-                                        <div
-                                            key={reel.id}
-                                            className="group bg-theme-bg border border-theme-border rounded-2xl overflow-hidden hover:shadow-md transition-all flex flex-col justify-between"
-                                        >
-                                            <div className="relative aspect-[9/14] bg-black overflow-hidden">
-                                                {reel.thumbnail_url ? (
-                                                    <img
-                                                        src={reel.thumbnail_url}
-                                                        alt={reel.titulo}
-                                                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                                                    />
-                                                ) : (
-                                                    <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-indigo-900 to-rose-900">
-                                                        <VideoCameraIcon className="w-12 h-12 text-white/40" />
-                                                    </div>
-                                                )}
-
-                                                <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/20 to-transparent flex flex-col justify-between p-3">
-                                                    <div className="flex items-center justify-between">
-                                                        <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-bold text-white flex items-center gap-1">
-                                                            <span>👁️</span> {reel.vistas_count || 0}
-                                                        </span>
-                                                        {reel.duracion && (
-                                                            <span className="px-2 py-0.5 rounded-full bg-black/60 backdrop-blur-md text-[10px] font-mono text-white">
-                                                                {reel.duracion}
-                                                            </span>
-                                                        )}
-                                                    </div>
-
-                                                    <div className="space-y-1">
-                                                        <div className="flex items-center gap-1.5">
-                                                            {reel.empresa?.logo_url && (
-                                                                <img
-                                                                    src={reel.empresa.logo_url}
-                                                                    alt=""
-                                                                    className="w-5 h-5 rounded-md object-cover bg-white"
-                                                                />
-                                                            )}
-                                                            <span className="text-[11px] font-extrabold text-white truncate drop-shadow-sm">
-                                                                {reel.empresa?.nombre_comercial}
-                                                            </span>
-                                                        </div>
-                                                        <h4 className="text-xs font-bold text-white line-clamp-2 drop-shadow-sm">
-                                                            {reel.titulo}
-                                                        </h4>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="p-3 border-t border-theme-border space-y-2">
-                                                {reel.oferta && (
-                                                    <div className="text-[11px] text-theme-text/80 truncate">
-                                                        💼 {reel.oferta.titulo}
-                                                    </div>
-                                                )}
-                                                {reel.oferta_id ? (
-                                                    <Link
-                                                        href={route('ofertas.show', reel.oferta_id)}
-                                                        className="w-full py-1.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs flex items-center justify-center gap-1 shadow-xs transition-colors"
-                                                    >
-                                                        <span>Ver Vacante & Postular</span>
-                                                        <span>→</span>
-                                                    </Link>
-                                                ) : (
-                                                    <Link
-                                                        href={route('portal.catalogo')}
-                                                        className="w-full py-1.5 px-3 rounded-xl bg-theme-border hover:bg-theme-border/80 text-theme-text font-bold text-xs flex items-center justify-center gap-1 transition-colors"
-                                                    >
-                                                        <span>Ver Empresa</span>
-                                                    </Link>
-                                                )}
-                                            </div>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        </div>
+                    {reels.length > 0 ? (
+                        <ReelsCarousel reels={reels} />
                     ) : (
                         <div className="text-center py-16 bg-theme-card border border-theme-border rounded-3xl p-8 space-y-3">
                             <span className="text-4xl block">🎬</span>
                             <h3 className="text-base font-bold text-theme-text">No hay reels disponibles en este momento</h3>
                             <p className="text-xs text-theme-text/60 max-w-md mx-auto">
-                                Las empresas están preparando nuevas historias de video. Mientras tanto, puedes explorar las convocatorias en el tablero.
+                                Aquí aparecerán los videos que compartan las empresas.
                             </p>
                             <button
                                 type="button"
@@ -2215,7 +2043,7 @@ export default function Estudiante({
                                             <div className="relative">
                                                 <div className="w-14 h-14 min-w-[56px] min-h-[56px] max-w-[56px] max-h-[56px] rounded-2xl overflow-hidden border border-theme-border bg-white shadow-xs shrink-0 flex items-center justify-center p-1">
                                                     <img
-                                                        src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                                                        src={publicAsset(emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=0284c7&color=fff&bold=true`)}
                                                         alt={emp.nombre_comercial}
                                                         className="w-full h-full object-contain"
                                                     />
@@ -2334,12 +2162,12 @@ export default function Estudiante({
                         <div className="flex items-start justify-between border-b border-theme-border pb-4">
                             <div className="flex items-center gap-3">
                                 <img
-                                    src={
+                                    src={publicAsset(
                                         formProfile.foto_preview ||
                                         `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                             user?.name || 'A'
                                         )}`
-                                    }
+                                    )}
                                     alt="Avatar"
                                     className="w-14 h-14 rounded-full object-cover border-2 border-theme-border shadow-xs"
                                 />

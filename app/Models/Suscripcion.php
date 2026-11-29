@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Suscripcion extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'suscripciones';
+
+    protected $primaryKey = 'id_suscripciones';
     public $timestamps = false;
 
     protected $fillable = [

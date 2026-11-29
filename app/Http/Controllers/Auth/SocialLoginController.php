@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Models\Estudiante;
 use App\Models\BitacoraAcceso;
+use App\Models\Rol;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Laravel\Socialite\Facades\Socialite;
@@ -33,6 +34,7 @@ class SocialLoginController extends Controller
      */
     public function redirect(Request $request, $provider)
     {
+        abort_unless($provider === 'google', 404);
         $redirectUrl = $this->resolveRedirectUrl($request, $provider);
         return Socialite::driver($provider)
             ->redirectUrl($redirectUrl)
@@ -44,28 +46,24 @@ class SocialLoginController extends Controller
      */
     public function callback(Request $request, $provider)
     {
+        abort_unless($provider === 'google', 404);
         $redirectUrl = $this->resolveRedirectUrl($request, $provider);
 
         try {
-            // Intentar obtener usuario con verificación de estado estándar
-            try {
-                $socialUser = Socialite::driver($provider)
-                    ->redirectUrl($redirectUrl)
-                    ->user();
-            } catch (Exception $stateException) {
-                // Si falla por problemas de sesión/cookies locales (InvalidStateException), usar stateless
-                $socialUser = Socialite::driver($provider)
-                    ->redirectUrl($redirectUrl)
-                    ->stateless()
-                    ->user();
+            $socialUser = Socialite::driver($provider)
+                ->redirectUrl($redirectUrl)
+                ->user();
+
+            if (!$socialUser->getId() || !$socialUser->getEmail() || ($socialUser->getRaw()['email_verified'] ?? false) !== true) {
+                return redirect()->route('login')->with('error', 'Google debe verificar el correo para continuar.');
             }
-            
-            // Buscar por google_id o por email
             $user = User::where('google_id', $socialUser->getId())
-                        ->orWhere('email', $socialUser->getEmail())
-                        ->first();
+                ->first() ?? User::where('email', $socialUser->getEmail())->first();
 
             if ($user) {
+                if ($user->google_id && $user->google_id !== $socialUser->getId()) {
+                    return redirect()->route('login')->with('error', 'El correo ya está vinculado a otra cuenta de Google.');
+                }
                 if (!$user->google_id) {
                     $user->update([
                         'google_id' => $socialUser->getId(),
@@ -85,7 +83,7 @@ class SocialLoginController extends Controller
                     'password' => bcrypt(strval(rand(10000000, 99999999))),
                     'ci' => strval(rand(1000000, 9999999)),
                     'telefono' => strval(rand(60000000, 79999999)),
-                    'rol_id' => 3, // Estudiante
+                    'rol_id' => Rol::where('nombre', 'ESTUDIANTE')->firstOrFail()->getKey(),
                     'estado' => 'ACTIVO',
                 ]);
 
@@ -103,7 +101,7 @@ class SocialLoginController extends Controller
                 return redirect()->route('dashboard')->with('success', '¡Bienvenido a FICCT-JOBS! Tu cuenta institucional de Google fue vinculada con éxito.');
             }
         } catch (Exception $e) {
-            return redirect()->route('login')->with('error', 'Error al autenticar con ' . ucfirst($provider) . ': ' . $e->getMessage());
+            return redirect()->route('login')->with('error', 'No se pudo iniciar sesión con Google. Intenta nuevamente.');
         }
     }
 }

@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Permiso extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'permisos';
+
+    protected $primaryKey = 'id_permisos';
     public $timestamps = false;
 
     protected $fillable = [

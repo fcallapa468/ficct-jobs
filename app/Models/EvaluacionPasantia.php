@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class EvaluacionPasantia extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'evaluaciones_pasantia';
+
+    protected $primaryKey = 'id_evaluaciones_pasantia';
 
     protected $fillable = [
         'postulacion_id',

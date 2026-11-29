@@ -1,3 +1,5 @@
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -71,7 +73,7 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                     <div className="space-y-1">
                         <div className="flex items-center gap-2.5">
                             <img
-                                src="/images/logo/ficct.png"
+                                src={publicAsset('/images/logo/ficct.png')}
                                 alt="Escudo FICCT"
                                 className="w-8 h-8 object-contain drop-shadow-xs"
                             />
@@ -145,10 +147,7 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                                 className="px-3 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none font-medium max-w-[200px]"
                             >
                                 <option value="">Carrera: Todas</option>
-                                <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                <option value="Ingeniería en Redes y Telecomunicaciones">Redes y Telecomunicaciones</option>
-                                <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                <CarreraOptions />
                             </select>
 
                             {(q || carrera || modalidad || tipoContrato) && (
@@ -181,13 +180,13 @@ export default function Catalogo({ ofertas = { data: [] }, areas = [], filtros =
                                     <div className="flex items-start sm:items-center gap-4 flex-1">
                                         <div className="w-20 h-20 min-w-[80px] min-h-[80px] max-w-[80px] max-h-[80px] rounded-2xl overflow-hidden border border-theme-border shrink-0 bg-white p-1 flex items-center justify-center shadow-xs">
                                             <img
-                                                src={
+                                                src={publicAsset(
                                                     job.empresa?.logo_url && !job.empresa.logo_url.includes('name=Empresa')
                                                         ? job.empresa.logo_url
                                                         : `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                               job.empresa?.nombre_comercial || 'E'
                                                           )}&background=0284c7&color=fff&size=160&bold=true`
-                                                }
+                                                )}
                                                 alt="Logo"
                                                 className="w-full h-full object-contain"
                                                 onError={(e) => {

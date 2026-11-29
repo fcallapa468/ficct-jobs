@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class BitacoraAcceso extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'bitacora_accesos';
+
+    protected $primaryKey = 'id_bitacora_accesos';
     public $timestamps = false;
 
     protected $fillable = [

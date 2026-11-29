@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, usePage, router } from '@inertiajs/react';
 import AppLayout from '../../Layouts/AppLayout';
@@ -98,7 +99,7 @@ export default function PerfilEmpresa({ empresa, siguiendo = false }) {
                 <div className="flex items-center gap-3">
                     <div className="bg-white p-2 rounded-2xl shadow-xs border border-black/10 flex items-center justify-center shrink-0">
                         <img
-                            src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                            src={publicAsset(empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial)}&background=0284c7&color=fff&bold=true`)}
                             alt={empresa.nombre_comercial}
                             className="h-9 sm:h-11 w-auto max-w-[140px] object-contain"
                         />
@@ -155,7 +156,7 @@ export default function PerfilEmpresa({ empresa, siguiendo = false }) {
                 <div className="w-full h-44 sm:h-72 rounded-3xl overflow-hidden shadow-md relative bg-slate-900 border border-theme-border">
                     {empresa.banner_url ? (
                         <img
-                            src={empresa.banner_url}
+                            src={publicAsset(empresa.banner_url)}
                             alt="Banner corporativo"
                             className="w-full h-full object-cover"
                         />
@@ -240,7 +241,7 @@ export default function PerfilEmpresa({ empresa, siguiendo = false }) {
                                     <div className="flex items-center gap-4">
                                         <div className="w-12 h-12 rounded-2xl border border-theme-border/80 bg-white p-1.5 shrink-0 flex items-center justify-center shadow-2xs">
                                             <img
-                                                src={empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial)}&background=0284c7&color=fff&bold=true`}
+                                                src={publicAsset(empresa.logo_url && !empresa.logo_url.includes('name=Empresa') ? empresa.logo_url : `https://ui-avatars.com/api/?name=${encodeURIComponent(empresa.nombre_comercial)}&background=0284c7&color=fff&bold=true`)}
                                                 alt="Logo"
                                                 className="max-h-full max-w-full object-contain"
                                             />

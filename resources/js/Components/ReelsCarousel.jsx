@@ -1,7 +1,7 @@
+import { reelVideo } from '../reelVideo.js';
+import { publicAsset } from '../publicAsset.js';
 import React, { useState, useRef } from 'react';
-import { Link } from '@inertiajs/react';
 import axios from 'axios';
-import { VideoCameraIcon } from './Icons';
 
 export default function ReelsCarousel({ reels = [] }) {
     const [selectedReel, setSelectedReel] = useState(null);
@@ -15,7 +15,6 @@ export default function ReelsCarousel({ reels = [] }) {
         setSelectedReel(reel);
         setIsModalOpen(true);
         setIsLiked(false);
-        axios.post(route('reels.ver', reel.id)).catch(() => {});
     };
 
     const closeReelModal = () => {
@@ -26,36 +25,7 @@ export default function ReelsCarousel({ reels = [] }) {
         setSelectedReel(null);
     };
 
-    const getVideoType = (url = '') => {
-        if (!url) return 'none';
-        if (url.includes('youtube.com/shorts/') || url.includes('youtu.be/') || url.includes('youtube.com/watch')) {
-            return 'youtube';
-        }
-        if (url.includes('tiktok.com')) {
-            return 'tiktok';
-        }
-        return 'video';
-    };
-
-    const getYouTubeEmbedUrl = (url = '') => {
-        let videoId = '';
-        if (url.includes('/shorts/')) {
-            videoId = url.split('/shorts/')[1]?.split('?')[0];
-        } else if (url.includes('youtu.be/')) {
-            videoId = url.split('youtu.be/')[1]?.split('?')[0];
-        } else if (url.includes('watch?v=')) {
-            videoId = url.split('watch?v=')[1]?.split('&')[0];
-        }
-        return videoId ? `https://www.youtube.com/embed/${videoId}?autoplay=1&mute=0&controls=1&loop=1` : url;
-    };
-
-    const getTikTokEmbedUrl = (url = '') => {
-        const match = url.match(/video\/(\d+)/);
-        if (match && match[1]) {
-            return `https://www.tiktok.com/embed/v2/${match[1]}`;
-        }
-        return url;
-    };
+    const source = selectedReel ? reelVideo(selectedReel.video_url) : {};
 
     const toggleLike = () => {
         if (!selectedReel) return;
@@ -70,47 +40,24 @@ export default function ReelsCarousel({ reels = [] }) {
     };
 
     return (
-        <div className="w-full py-4">
-            <div className="flex items-center justify-between mb-3">
-                <div className="flex items-center gap-2">
-                    <span className="inline-flex items-center justify-center w-7 h-7 rounded-lg bg-blue-50 text-blue-600 dark:bg-blue-950/60 dark:text-blue-400">
-                        <VideoCameraIcon className="w-4 h-4" />
-                    </span>
-                    <div>
-                        <h3 className="text-sm sm:text-base font-extrabold tracking-tight text-theme-text flex items-center gap-2">
-                            <span>Convocatorias en Video</span>
-                            <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
-                                9:16 Reels
-                            </span>
-                        </h3>
-                    </div>
-                </div>
-                <span className="text-xs text-theme-text/60 hidden sm:inline">Descubre las empresas y vacantes en formato rápido</span>
-            </div>
-
-            {/* Carrusel Horizontal */}
-            <div className="flex gap-3.5 overflow-x-auto pb-3 pt-1 scrollbar-thin">
-                {reels.map((reel) => (
-                    <div
+        <div className="w-full pb-4 pt-9 sm:pt-12">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {reels.map((reel) => {
+                    const youtubeThumbnail = reelVideo(reel.video_url).thumbnail;
+                    const thumbnail = reel.thumbnail_url || youtubeThumbnail;
+                    return (
+                    <button
+                        type="button"
                         key={reel.id}
                         onClick={() => openReelModal(reel)}
-                        className="relative w-36 h-56 sm:w-40 sm:h-64 flex-shrink-0 rounded-2xl overflow-hidden cursor-pointer group shadow-sm hover:shadow-lg transition-all duration-300 hover:-translate-y-1 bg-slate-900 border border-theme-border"
+                        className="group relative aspect-[9/16] w-full overflow-hidden rounded-2xl border border-theme-border bg-gradient-to-br from-indigo-900 to-slate-950 text-left shadow-sm hover:shadow-lg"
                     >
-                        <img
-                            src={reel.miniatura_url || 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=400&q=80'}
-                            alt={reel.titulo}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500 opacity-80 group-hover:opacity-100"
-                        />
-                        <div className="absolute inset-0 bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent flex flex-col justify-between p-3">
-                            <div className="flex items-center justify-between">
-                                <span className="px-2 py-0.5 rounded-full bg-slate-900/80 backdrop-blur-md text-slate-200 text-[10px] font-semibold flex items-center gap-1">
-                                    <svg className="w-3 h-3 text-slate-400" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M2.036 12.322a1.012 1.012 0 010-.639C3.423 7.51 7.36 4.5 12 4.5c4.638 0 8.573 3.007 9.963 7.178.07.207.07.431 0 .639C20.577 16.49 16.64 19.5 12 19.5c-4.638 0-8.573-3.007-9.963-7.178z" />
-                                        <path strokeLinecap="round" strokeLinejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-                                    </svg>
-                                    <span>{reel.vistas_count || 0}</span>
-                                </span>
-                                <span className="w-6 h-6 rounded-full bg-white/20 backdrop-blur-md flex items-center justify-center text-white">
+                        {thumbnail && (
+                            <img src={publicAsset(thumbnail)} alt="" loading="lazy" className={youtubeThumbnail ? 'w-full object-contain' : 'h-full w-full object-cover'} />
+                        )}
+                        <div className="absolute inset-0 flex flex-col justify-between bg-gradient-to-t from-slate-950 via-slate-950/30 to-transparent p-4">
+                            <div className="flex justify-end">
+                                <span aria-hidden="true" className="flex h-8 w-8 items-center justify-center rounded-full bg-black/50 text-white">
                                     <svg className="w-3 h-3 fill-current ml-0.5" viewBox="0 0 24 24">
                                         <path d="M8 5v14l11-7z" />
                                     </svg>
@@ -120,13 +67,15 @@ export default function ReelsCarousel({ reels = [] }) {
                                 <h4 className="text-white text-xs font-bold line-clamp-2 leading-tight drop-shadow-sm">
                                     {reel.titulo}
                                 </h4>
+                                {reel.descripcion && <p className="mt-1 line-clamp-3 text-xs text-slate-200">{reel.descripcion}</p>}
                                 <span className="text-slate-300 text-[10px] truncate block mt-0.5 font-medium">
                                     {reel.empresa?.nombre_comercial || 'Empresa'}
                                 </span>
                             </div>
                         </div>
-                    </div>
-                ))}
+                    </button>
+                    );
+                })}
             </div>
 
             {/* MODAL REEL PLAYER */}
@@ -140,44 +89,27 @@ export default function ReelsCarousel({ reels = [] }) {
                             ✕
                         </button>
 
-                        {getVideoType(selectedReel.video_url) === 'youtube' && (
-                            <iframe
-                                src={getYouTubeEmbedUrl(selectedReel.video_url)}
-                                title={selectedReel.titulo}
-                                className="w-full h-full border-0"
-                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                allowFullScreen
-                            />
-                        )}
-
-                        {getVideoType(selectedReel.video_url) === 'tiktok' && (
-                            <iframe
-                                src={getTikTokEmbedUrl(selectedReel.video_url)}
-                                title={selectedReel.titulo}
-                                className="w-full h-full border-0 bg-black"
-                                allow="autoplay"
-                                allowFullScreen
-                            />
-                        )}
-
-                        {getVideoType(selectedReel.video_url) === 'video' && (
-                            <video
-                                ref={videoRef}
-                                src={selectedReel.video_url}
-                                className="w-full h-full object-cover"
-                                controls
-                                autoPlay
-                                loop
-                            />
-                        )}
-
-                        {/* Overlay Inferior */}
-                        <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black via-black/80 to-transparent p-5 text-white flex flex-col gap-3">
+                        <div className="min-h-0 flex-1 bg-black">
+                            {source.embed ? (
+                                <iframe src={source.embed} title={selectedReel.titulo} className="h-full w-full border-0" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen />
+                            ) : source.direct ? (
+                                <video ref={videoRef} src={publicAsset(selectedReel.video_url)} className="h-full w-full object-contain" controls playsInline />
+                            ) : (
+                                <p className="p-8 text-center text-sm text-white">Abre el enlace original para reproducir este reel.</p>
+                            )}
+                        </div>
+                        <div className="flex flex-col gap-3 bg-slate-950 p-4 text-white">
                             <div>
                                 <h3 className="font-extrabold text-sm leading-tight">{selectedReel.titulo}</h3>
                                 <p className="text-xs text-white/80 mt-1">{selectedReel.empresa?.nombre_comercial}</p>
+                                {selectedReel.descripcion && <p className="mt-2 text-sm text-white/90">{selectedReel.descripcion}</p>}
                             </div>
 
+                            {source.url && (
+                                <a href={source.url} target="_blank" rel="noopener noreferrer" className="text-xs font-semibold text-blue-300 underline">
+                                    Abrir video original
+                                </a>
+                            )}
                             <div className="flex items-center justify-between gap-3">
                                 <button
                                     onClick={toggleLike}
@@ -191,14 +123,7 @@ export default function ReelsCarousel({ reels = [] }) {
                                     <span>{selectedReel.likes_count || 0}</span>
                                 </button>
 
-                                {selectedReel.oferta_id && (
-                                    <Link
-                                        href={route('ofertas.show', selectedReel.oferta_id)}
-                                        className="flex-1 text-center py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-md"
-                                    >
-                                        Postular a esta vacante →
-                                    </Link>
-                                )}
+
                             </div>
                         </div>
                     </div>

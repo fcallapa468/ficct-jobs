@@ -1,3 +1,6 @@
+import EmpresaReels from '../../Components/EmpresaReels';
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useEffect, useMemo } from 'react';
 import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
@@ -68,6 +71,7 @@ export default function Empresa({
     empresa = {},
     suscripcion = {},
     misOfertas = [],
+    misReels = [],
     postulacionesRecientes = [],
     alertasFinPasantia = [],
     planes = [],
@@ -76,8 +80,37 @@ export default function Empresa({
     pagosRecientes = [],
     initialTab = 'candidatos',
 }) {
-    const { auth } = usePage().props;
+    const { auth, flash } = usePage().props;
     const effectiveUser = currentUser?.id ? currentUser : (auth?.user || {});
+
+    // Mostrar notificaciones flash automáticas (ej. retornos de Stripe)
+    useEffect(() => {
+        if (flash?.success) {
+            Swal.fire({
+                icon: 'success',
+                title: '¡Operación Exitosa!',
+                text: flash.success,
+                confirmButtonColor: '#2563eb',
+            });
+        }
+        if (flash?.error) {
+            Swal.fire({
+                icon: 'error',
+                title: 'Atención',
+                text: flash.error,
+                confirmButtonColor: '#dc2626',
+            });
+        }
+        if (flash?.info) {
+            Swal.fire({
+                icon: 'info',
+                title: 'Información',
+                text: flash.info,
+                confirmButtonColor: '#2563eb',
+            });
+        }
+    }, [flash]);
+
     // Control de pestañas (Tabs): 'candidatos', 'publicar', 'planes', 'todos'
     const [activeTab, setActiveTab] = useState(() => {
         if (typeof window !== 'undefined') {
@@ -95,7 +128,7 @@ export default function Empresa({
             const t = urlParams.get('tab');
             if (t) {
                 setActiveTab(t);
-            } else if (window.location.pathname === '/dashboard') {
+            } else if (route().current('dashboard')) {
                 setActiveTab('candidatos');
             }
         };
@@ -162,7 +195,7 @@ export default function Empresa({
     // Módulo de Pagos y Suscripción
     const [selectedPlan, setSelectedPlan] = useState(null);
     const [showPaymentModal, setShowPaymentModal] = useState(false);
-    const [paymentMethod, setPaymentMethod] = useState('QR_PAGOFACIL');
+    const [paymentMethod, setPaymentMethod] = useState('STRIPE');
     const [processingPayment, setProcessingPayment] = useState(false);
     const [cardData, setCardData] = useState({
         titular: '',
@@ -398,6 +431,7 @@ export default function Empresa({
         vacantes: 1,
         fecha_cierre: '',
         carrera_destinada: 'Todas las Carreras FICCT',
+
         habilidades: [],
     });
 
@@ -423,6 +457,7 @@ export default function Empresa({
         vacantes: 1,
         fecha_cierre: '',
         carrera_destinada: 'Todas las Carreras FICCT',
+
         habilidades: [],
     });
 
@@ -438,6 +473,7 @@ export default function Empresa({
             salario: oferta.salario !== null && oferta.salario !== undefined ? String(oferta.salario) : '0',
             vacantes: oferta.vacantes || 1,
             fecha_cierre: oferta.fecha_cierre ? String(oferta.fecha_cierre).slice(0, 10) : '',
+
             carrera_destinada: oferta.carrera_destinada || 'Todas las Carreras FICCT',
             habilidades: Array.isArray(oferta.habilidades) ? oferta.habilidades.map((h) => h.id || h) : [],
         });
@@ -757,6 +793,54 @@ export default function Empresa({
     };
 
     const handleSelectPlan = (plan) => {
+        if (!empresa?.id) {
+            Swal.fire({
+                icon: 'warning',
+                title: 'Empresa no encontrada',
+                text: 'Debes completar el registro de tu empresa para adquirir un plan.',
+                confirmButtonColor: '#2563eb',
+            });
+            return;
+        }
+
+        // Si es gratuito, activar directamente previa confirmación
+        if (plan.es_gratuito || parseFloat(plan.precio) <= 0) {
+            Swal.fire({
+                title: `¿Activar ${plan.nombre}?`,
+                text: 'Este plan es gratuito y se activará inmediatamente en tu cuenta.',
+                icon: 'question',
+                showCancelButton: true,
+                confirmButtonText: 'Sí, activar ahora',
+                cancelButtonText: 'Cancelar',
+                confirmButtonColor: '#2563eb',
+            }).then(async (result) => {
+                if (result.isConfirmed) {
+                    try {
+                        const response = await axios.post(route('stripe.checkout'), {
+                            plan_id: plan.id,
+                        });
+                        if (response.data.status === 'success') {
+                            Swal.fire({
+                                icon: 'success',
+                                title: '¡Plan Activado!',
+                                text: response.data.message || 'Tu plan gratuito ya se encuentra activo.',
+                                confirmButtonColor: '#2563eb',
+                            });
+                            router.reload();
+                        }
+                    } catch (err) {
+                        Swal.fire({
+                            icon: 'error',
+                            title: 'Error',
+                            text: err.response?.data?.message || 'No se pudo activar el plan.',
+                            confirmButtonColor: '#dc2626',
+                        });
+                    }
+                }
+            });
+            return;
+        }
+
         setSelectedPlan(plan);
         setShowPaymentModal(true);
     };
@@ -764,24 +848,39 @@ export default function Empresa({
     const handleProcessPayment = async () => {
         if (!selectedPlan || !empresa?.id) return;
 
-        if (paymentMethod === 'TARJETA') {
-            if (!cardData.titular || !cardData.numero || !cardData.expira || !cardData.cvv) {
-                Swal.fire({
-                    icon: 'warning',
-                    title: 'Datos Incompletos',
-                    text: 'Por favor completa todos los campos de la tarjeta.',
-                    confirmButtonColor: '#2563eb',
+        setProcessingPayment(true);
+
+        if (paymentMethod === 'STRIPE') {
+            try {
+                const response = await axios.post(route('stripe.checkout'), {
+                    plan_id: selectedPlan.id,
                 });
-                return;
+
+                if (response.data.status === 'success' && response.data.checkout_url) {
+                    // Redirigir a la pasarela segura de Stripe Checkout
+                    window.location.href = response.data.checkout_url;
+                    return;
+                } else {
+                    throw new Error(response.data.message || 'No se pudo generar la sesión de Stripe.');
+                }
+            } catch (error) {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error con Stripe',
+                    text: error.response?.data?.message || error.message || 'No se pudo conectar con la pasarela de pagos de Stripe.',
+                    confirmButtonColor: '#dc2626',
+                });
+                setProcessingPayment(false);
             }
+            return;
         }
 
-        setProcessingPayment(true);
+        // Método QR Simple (BNB Interbancario)
         try {
-            const response = await axios.post('/api/v1/pagos/simular', {
+            const response = await axios.post(route('api.pagos.simular'), {
                 empresa_id: empresa.id,
                 plan_id: selectedPlan.id,
-                metodo_pago: paymentMethod,
+                metodo_pago: 'QR',
             });
 
             if (response.data.status === 'success') {
@@ -789,14 +888,14 @@ export default function Empresa({
                 setShowPaymentModal(false);
                 Swal.fire({
                     icon: 'success',
-                    title: '¡Pago Exitoso!',
+                    title: '¡Pago QR Aprobado!',
                     html: `
                         <div class="text-xs text-left space-y-2 mt-2">
                             <p><strong>Plan Activado:</strong> ${selectedPlan.nombre}</p>
-                            <p><strong>Referencia:</strong> ${response.data.data.pago.referencia_pago}</p>
+                            <p><strong>Referencia BNB:</strong> ${response.data.data.pago.referencia_pago}</p>
                             <p><strong>Monto:</strong> ${selectedPlan.precio} BOB</p>
-                            <p><strong>Método:</strong> ${paymentMethod}</p>
-                            <p class="text-green-600 font-bold mt-2">✓ Tu cuota de ofertas laborales se ha ampliado inmediatamente.</p>
+                            <p><strong>Método:</strong> QR Simple BNB (Interbancario)</p>
+                            <p class="text-emerald-600 font-bold mt-2">✓ Tu cuota de ofertas laborales se ha ampliado inmediatamente.</p>
                         </div>
                     `,
                     confirmButtonColor: '#2563eb',
@@ -807,7 +906,7 @@ export default function Empresa({
             Swal.fire({
                 icon: 'error',
                 title: 'Error al Procesar Pago',
-                text: error.response?.data?.message || 'No se pudo conectar con la pasarela de pagos.',
+                text: error.response?.data?.message || 'No se pudo registrar la confirmación del pago QR.',
                 confirmButtonColor: '#dc2626',
             });
         } finally {
@@ -817,12 +916,13 @@ export default function Empresa({
 
     return (
         <DashboardLayout
-            title="Panel de Reclutamiento"
-            subtitle="Gestión de Convocatorias, Candidatos y Pagos de Suscripción"
+            title={activeTab === 'reels' ? 'Reels' : 'Panel de Reclutamiento'}
+            subtitle={activeTab === 'reels' ? 'Comparte contenido sobre tu empresa, tecnología o educación' : 'Gestión de Convocatorias, Candidatos y Pagos de Suscripción'}
         >
             <Head title="Panel de Reclutamiento - FICCT-JOBS" />
 
             <div className="max-w-7xl mx-auto space-y-6">
+                {activeTab === 'reels' && <EmpresaReels reels={misReels} />}
                 
                 {/* ==================================================== */}
                 {/* ENCABEZADO INSTITUCIONAL DE LA EMPRESA & ACCIONES   */}
@@ -832,12 +932,12 @@ export default function Empresa({
                         <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
                     <div className="flex items-center gap-4">
                         <img
-                            src={
+                            src={publicAsset(
                                 empresa?.logo_url ||
                                 `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                     empresa?.nombre_comercial || 'E'
                                 )}&background=2563eb&color=fff&bold=true`
-                            }
+                            )}
                             alt="Logo"
                             onError={(e) => {
                                 e.target.onerror = null;
@@ -1283,10 +1383,7 @@ export default function Empresa({
                                                 className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 text-xs focus:ring-2 focus:ring-blue-500 cursor-pointer font-bold"
                                             >
                                                 <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
-                                                <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                                <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                                <option value="Ingeniería en Redes y Telecomunicaciones">Ingeniería en Redes y Telecomunicaciones</option>
-                                                <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                                <CarreraOptions />
                                             </select>
                                         </div>
 
@@ -1580,7 +1677,9 @@ export default function Empresa({
                                     </span>
                                 </div>
                                 <h2 className="text-2xl font-black tracking-tight">
-                                    Plan {currentSub?.plan?.nombre || 'Básico Gratuito'}
+                                    {currentSub?.plan?.nombre?.toUpperCase().startsWith('PLAN')
+                                        ? currentSub.plan.nombre
+                                        : `Plan ${currentSub?.plan?.nombre || 'Básico Gratuito'}`}
                                 </h2>
                                 <p className="text-xs text-blue-200/90 max-w-xl leading-relaxed">
                                     {currentSub?.plan?.descripcion || 'Disfruta de publicación de convocatorias institucionales, recepción directa de currículums universitarios y coordinación de entrevistas.'}
@@ -1605,11 +1704,12 @@ export default function Empresa({
                                         <span>Catálogo de Planes y Suscripción</span>
                                     </h3>
                                     <p className="text-xs text-theme-text/60">
-                                        Selecciona el plan que mejor se adapte a las necesidades de reclutamiento de tu organización.
+                                        Renueva tu membresía o cambia a un plan superior para aumentar tu cupo de convocatorias.
                                     </p>
                                 </div>
-                                <span className="text-xs font-bold px-3 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">
-                                    Pasarela Simulada Activa
+                                <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1.5">
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                                    <span>Pasarela Stripe Oficial Activa</span>
                                 </span>
                             </div>
 
@@ -1666,11 +1766,15 @@ export default function Empresa({
                                                 onClick={() => handleSelectPlan(plan)}
                                                 className={`w-full py-2.5 rounded-xl font-bold text-xs transition-all shadow-sm cursor-pointer ${
                                                     isCurrent
-                                                        ? 'bg-theme-card border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
-                                                        : 'bg-blue-600 hover:bg-blue-700 text-white'
+                                                        ? 'bg-blue-600 hover:bg-blue-700 text-white shadow-md'
+                                                        : 'bg-theme-card border border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
                                                 }`}
                                             >
-                                                {isCurrent ? 'Renovar Plan' : 'Adquirir Plan'}
+                                                {isCurrent
+                                                    ? '🔄 Renovar Plan (+30 días)'
+                                                    : currentSub?.id
+                                                    ? '⚡ Cambiar a este Plan'
+                                                    : 'Adquirir Plan'}
                                             </button>
                                         </div>
                                     );
@@ -1757,7 +1861,7 @@ export default function Empresa({
                                             <div className="w-20 h-20 rounded-full bg-slate-100 dark:bg-slate-800 border-2 border-theme-border flex items-center justify-center overflow-hidden shadow-inner">
                                                 {fotoPerfilPreview || effectiveUser?.foto_perfil ? (
                                                     <img
-                                                        src={fotoPerfilPreview || effectiveUser?.foto_perfil}
+                                                        src={publicAsset(fotoPerfilPreview || effectiveUser?.foto_perfil)}
                                                         alt="Avatar"
                                                         className="w-full h-full object-cover"
                                                     />
@@ -1947,7 +2051,7 @@ export default function Empresa({
                                 </h1>
                             </div>
                             <Link
-                                href={route('empresas.bienvenida')}
+                                href={empresa?.id ? route('empresas.perfil', empresa.id) : route('empresas.bienvenida')}
                                 className="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-all flex items-center gap-2 shrink-0 self-start sm:self-auto cursor-pointer"
                             >
                                 <EyeIcon className="w-4 h-4" />
@@ -1967,7 +2071,7 @@ export default function Empresa({
                                     {logoPreview ? (
                                         <div className="flex flex-col items-center gap-2">
                                             <img
-                                                src={logoPreview}
+                                                src={publicAsset(logoPreview)}
                                                 alt="Logo Preview"
                                                 className="w-24 h-24 rounded-2xl object-cover border border-theme-border shadow-xs"
                                             />
@@ -2003,7 +2107,7 @@ export default function Empresa({
                                     {bannerPreview ? (
                                         <div className="flex flex-col items-center gap-2">
                                             <img
-                                                src={bannerPreview}
+                                                src={publicAsset(bannerPreview)}
                                                 alt="Banner Preview"
                                                 className="w-full h-36 rounded-2xl object-cover border border-theme-border shadow-xs"
                                             />
@@ -2336,7 +2440,7 @@ export default function Empresa({
                                     <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-6 gap-3 pt-1">
                                         {(empresaFormData.galeria || []).map((imgUrl, idx) => (
                                             <div key={idx} className="relative group rounded-2xl overflow-hidden border border-theme-border aspect-square bg-slate-100 dark:bg-slate-800">
-                                                <img src={imgUrl} alt={`Foto ${idx}`} className="w-full h-full object-cover" />
+                                                <img src={publicAsset(imgUrl)} alt={`Foto ${idx}`} className="w-full h-full object-cover" />
                                                 <button
                                                     type="button"
                                                     onClick={() => removeGaleriaImage(idx)}
@@ -2538,94 +2642,111 @@ export default function Empresa({
                             <div className="grid grid-cols-2 gap-2 text-xs">
                                 <button
                                     type="button"
-                                    onClick={() => setPaymentMethod('QR_PAGOFACIL')}
-                                    className={`p-3 rounded-xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
-                                        paymentMethod === 'QR_PAGOFACIL'
-                                            ? 'border-blue-600 bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20'
+                                    onClick={() => setPaymentMethod('STRIPE')}
+                                    className={`p-3 rounded-2xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                                        paymentMethod === 'STRIPE'
+                                            ? 'border-indigo-600 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/20'
                                             : 'border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
                                     }`}
                                 >
-                                    <QrCodeIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                                    <span>PagoFácil QR</span>
+                                    <div className="flex items-center gap-1">
+                                        <CreditCardIcon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
+                                        <span className="font-black text-sm text-[#635BFF]">stripe</span>
+                                    </div>
+                                    <span className="text-[11px] leading-tight">Tarjeta Débito/Crédito</span>
                                 </button>
                                 <button
                                     type="button"
-                                    onClick={() => setPaymentMethod('TARJETA')}
-                                    className={`p-3 rounded-xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
-                                        paymentMethod === 'TARJETA'
-                                            ? 'border-blue-600 bg-blue-500/10 text-blue-600 dark:text-blue-400 ring-2 ring-blue-500/20'
+                                    onClick={() => setPaymentMethod('QR_PAGOFACIL')}
+                                    className={`p-3 rounded-2xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
+                                        paymentMethod === 'QR_PAGOFACIL'
+                                            ? 'border-emerald-600 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 ring-2 ring-emerald-500/20'
                                             : 'border-theme-border text-theme-text hover:bg-black/5 dark:hover:bg-white/5'
                                     }`}
                                 >
-                                    <CreditCardIcon className="w-6 h-6 text-blue-600 dark:text-blue-400" />
-                                    <span>Tarjeta Débito/Crédito</span>
+                                    <div className="flex items-center gap-1">
+                                        <QrCodeIcon className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                                        <span className="font-black text-xs text-emerald-700 dark:text-emerald-400">BNB</span>
+                                    </div>
+                                    <span className="text-[11px] leading-tight">QR Simple (Bolivia)</span>
                                 </button>
                             </div>
                         </div>
 
                         {/* VISTA SEGÚN MÉTODO */}
-                        {paymentMethod === 'QR_PAGOFACIL' ? (
-                            <div className="text-center p-4 bg-theme-bg rounded-2xl border border-theme-border space-y-3">
-                                <div className="inline-block p-3 bg-white rounded-2xl shadow-md">
-                                    <img
-                                        src={`https://api.qrserver.com/v1/create-qr-code/?size=180x180&data=${encodeURIComponent(
-                                            `PAGOFACIL-BOLIVIA|${empresa?.id}|${selectedPlan.id}|${selectedPlan.precio}BOB|${Date.now()}`
-                                        )}`}
-                                        alt="QR de Pago"
-                                        className="w-40 h-40 mx-auto"
-                                    />
+                        {paymentMethod === 'STRIPE' ? (
+                            <div className="p-4 bg-theme-bg rounded-2xl border border-theme-border space-y-3 text-xs">
+                                <div className="flex items-center justify-between">
+                                    <div className="flex items-center gap-2">
+                                        <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-extrabold text-[10px]">
+                                            Pasarela Stripe Oficial
+                                        </span>
+                                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
+                                            ● Modo Sandbox Test
+                                        </span>
+                                    </div>
+                                    <div className="flex items-center gap-1 text-[10px] font-bold text-theme-text/60">
+                                        <span>VISA</span> • <span>MC</span> • <span>AMEX</span>
+                                    </div>
                                 </div>
-                                <p className="text-[11px] text-theme-text/60">
-                                    Escanea este código QR desde tu app bancaria (Banco Unión, BCP, BNB, Banco FIE, etc.) para procesar la transacción.
+
+                                <p className="text-[11px] text-theme-text/80 leading-relaxed">
+                                    Serás redirigido a la pasarela segura de <strong>Stripe Checkout</strong> para completar el pago de forma encriptada bajo estándares internacionales PCI-DSS.
                                 </p>
+
+                                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/40 rounded-xl space-y-1">
+                                    <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
+                                        💳 Tarjeta de Prueba Stripe:
+                                    </p>
+                                    <p className="font-mono text-[11px] text-theme-text select-all font-bold">
+                                        4242 4242 4242 4242
+                                    </p>
+                                    <p className="text-[10px] text-theme-text/60">
+                                        Vencimiento: cualquier mes/año futuro • CVC: 123
+                                    </p>
+                                </div>
                             </div>
                         ) : (
-                            <div className="space-y-3 text-xs">
-                                <div>
-                                    <label className="block font-bold text-theme-text mb-1">Nombre en la Tarjeta</label>
-                                    <input
-                                        type="text"
-                                        placeholder="Ej. CARLOS MENDOZA"
-                                        value={cardData.titular}
-                                        onChange={(e) => setCardData({ ...cardData, titular: e.target.value })}
-                                        className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 text-xs focus:ring-blue-500"
+                            <div className="text-center p-4 bg-theme-bg rounded-2xl border border-theme-border space-y-3">
+                                <div className="flex items-center justify-between">
+                                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-extrabold text-[10px]">
+                                        ✓ QR Simple BNB Interbancario
+                                    </span>
+                                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
+                                        Monto: {selectedPlan.precio} BOB
+                                    </span>
+                                </div>
+
+                                <div className="inline-block p-2 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden max-w-[210px] mx-auto">
+                                    <img
+                                        src={publicAsset('/images/qr_pago_bnb.jpg')}
+                                        alt="Código QR Simple BNB"
+                                        className="w-full h-auto rounded-xl mx-auto object-contain max-h-72"
                                     />
                                 </div>
-                                <div>
-                                    <label className="block font-bold text-theme-text mb-1">Número de Tarjeta (16 dígitos)</label>
-                                    <input
-                                        type="text"
-                                        maxLength={16}
-                                        placeholder="4000 1234 5678 9010"
-                                        value={cardData.numero}
-                                        onChange={(e) => setCardData({ ...cardData, numero: e.target.value })}
-                                        className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 font-mono text-xs focus:ring-blue-500"
-                                    />
-                                </div>
-                                <div className="grid grid-cols-2 gap-2">
-                                    <div>
-                                        <label className="block font-bold text-theme-text mb-1">Expira (MM/AA)</label>
-                                        <input
-                                            type="text"
-                                            maxLength={5}
-                                            placeholder="12/28"
-                                            value={cardData.expira}
-                                            onChange={(e) => setCardData({ ...cardData, expira: e.target.value })}
-                                            className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 text-xs focus:ring-blue-500"
-                                        />
+
+                                <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl p-2.5 text-left space-y-1 text-xs">
+                                    <div className="flex items-center justify-between text-[11px]">
+                                        <span className="text-theme-text/60">Beneficiario:</span>
+                                        <strong className="text-theme-text font-bold">Callapa Calizaya Fernando</strong>
                                     </div>
-                                    <div>
-                                        <label className="block font-bold text-theme-text mb-1">CVV</label>
-                                        <input
-                                            type="password"
-                                            maxLength={4}
-                                            placeholder="123"
-                                            value={cardData.cvv}
-                                            onChange={(e) => setCardData({ ...cardData, cvv: e.target.value })}
-                                            className="w-full rounded-xl bg-theme-bg border border-theme-border text-theme-text p-2.5 font-mono text-xs focus:ring-blue-500"
-                                        />
+                                    <div className="flex items-center justify-between text-[11px]">
+                                        <span className="text-theme-text/60">Entidad:</span>
+                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">Banco Nacional de Bolivia (BNB)</strong>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px]">
+                                        <span className="text-theme-text/60">Monto del Plan:</span>
+                                        <strong className="text-theme-text font-black">{selectedPlan.precio} BOB</strong>
+                                    </div>
+                                    <div className="flex items-center justify-between text-[11px]">
+                                        <span className="text-theme-text/60">Vigencia QR:</span>
+                                        <span className="text-theme-text/80 font-medium">Hasta Noviembre 2027</span>
                                     </div>
                                 </div>
+
+                                <p className="text-[10px] text-theme-text/60 leading-tight">
+                                    Escanea este QR desde la app de cualquier banco boliviano (BNB, Banco Unión, BCP, FIE, Ganadero, Mercantil, etc.). Una vez realizada la transferencia, presiona el botón inferior para activar tu plan.
+                                </p>
                             </div>
                         )}
 
@@ -2641,9 +2762,17 @@ export default function Empresa({
                                 type="button"
                                 onClick={handleProcessPayment}
                                 disabled={processingPayment}
-                                className="flex-1 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs transition-all shadow-md disabled:opacity-50 cursor-pointer"
+                                className={`flex-1 py-2.5 rounded-xl text-white font-bold text-xs transition-all shadow-md disabled:opacity-50 cursor-pointer ${
+                                    paymentMethod === 'STRIPE'
+                                        ? 'bg-[#635BFF] hover:bg-[#5349e4]'
+                                        : 'bg-blue-600 hover:bg-blue-700'
+                                }`}
                             >
-                                {processingPayment ? 'Procesando...' : `Confirmar Pago (${selectedPlan.precio} BOB)`}
+                                {processingPayment
+                                    ? 'Conectando...'
+                                    : paymentMethod === 'STRIPE'
+                                    ? `Pagar con Stripe (${selectedPlan.precio} BOB)`
+                                    : `Confirmar Pago QR (${selectedPlan.precio} BOB)`}
                             </button>
                         </div>
                     </div>
@@ -2782,12 +2911,12 @@ export default function Empresa({
                         {/* Ficha Resumen del Pasante */}
                         <div className="p-3.5 rounded-2xl bg-theme-bg border border-theme-border flex items-center gap-3">
                             <img
-                                src={
+                                src={publicAsset(
                                     evaluandoPostulacion.estudiante?.user?.foto_perfil ||
                                     `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                         evaluandoPostulacion.estudiante?.user?.name || 'P'
                                     )}&background=2563eb&color=fff&bold=true`
-                                }
+                                )}
                                 alt="Pasante"
                                 className="w-11 h-11 rounded-xl object-cover border border-theme-border shadow-xs"
                             />
@@ -3132,10 +3261,7 @@ export default function Empresa({
                                         className="w-full px-3.5 py-2.5 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:outline-none"
                                     >
                                         <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
-                                        <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                        <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                        <option value="Ingeniería en Redes y Telecomunicaciones">Redes y Telecomunicaciones</option>
-                                        <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                        <CarreraOptions />
                                     </select>
                                 </div>
 

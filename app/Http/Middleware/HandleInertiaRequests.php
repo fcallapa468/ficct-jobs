@@ -46,7 +46,7 @@ class HandleInertiaRequests extends Middleware
                     'estado' => $user->estado,
                 ] : null,
                 'menu' => fn () => ($user && $user->rol)
-                    ? $user->rol->permisos()->where('slug', '!=', 'comun.portal')->where('ruta', '!=', '/')->select('permisos.id', 'nombre', 'slug', 'ruta', 'icono', 'orden', 'modulo')->get()
+                    ? $user->rol->permisos()->where('slug', '!=', 'comun.portal')->where('ruta', '!=', '/')->select('permisos.id_permisos', 'nombre', 'slug', 'ruta', 'icono', 'orden', 'modulo')->get()
                     : [],
             ],
             'flash' => [
@@ -107,7 +107,7 @@ class HandleInertiaRequests extends Middleware
                     foreach ($citasPendientes as $cita) {
                         $fecha = $cita->fecha_sugerida ? \Carbon\Carbon::parse($cita->fecha_sugerida)->format('d/m/y') : '';
                         $notificaciones[] = [
-                            'id' => 'cita_' . $cita->id,
+                            'id' => 'cita_' . $cita->id_citas_validacion,
                             'tipo' => 'SOLICITUD_CITA_EMPRESA',
                             'titulo' => 'Nueva Solicitud de Empresa / Cita',
                             'mensaje' => "La empresa '{$cita->empresa_nombre}' solicita cita de validación ({$cita->modalidad} - {$fecha}). Rep: {$cita->representante}.",

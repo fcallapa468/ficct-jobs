@@ -1,3 +1,4 @@
+import { publicAsset } from '../publicAsset.js';
 import React, { useEffect } from 'react';
 import { Link } from '@inertiajs/react';
 import { AcademicCapIcon, KeyIcon, UserPlusIcon } from './Icons';
@@ -40,12 +41,12 @@ export default function StudentAuthModal({ isOpen, onClose }) {
                 {/* Cabecera Sobria y Formal */}
                 <div className="text-center mb-6">
                     <img
-                        src="/images/logo/ficct.png"
+                        src={publicAsset('/images/logo/ficct.png')}
                         alt="Escudo FICCT UAGRM"
                         className="w-12 h-12 mx-auto mb-3 object-contain drop-shadow-xs"
                     />
                     <h3 className="text-lg sm:text-xl font-black text-theme-text tracking-tight">
-                        FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span> • Postulantes
+                        FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span> • Postulantes
                     </h3>
                     <p className="text-xs text-theme-text/70 mt-1 leading-relaxed max-w-xs mx-auto">
                         Convocatorias laborales y pasantías para las 4 carreras de la FICCT - UAGRM.

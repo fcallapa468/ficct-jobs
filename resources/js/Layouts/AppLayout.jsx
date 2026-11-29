@@ -1,3 +1,4 @@
+import { publicAsset } from '../publicAsset.js';
 import React, { useState, useEffect } from 'react';
 import { Link, usePage, router } from '@inertiajs/react';
 import AudienceSwitcher from '../Components/AudienceSwitcher';
@@ -79,7 +80,7 @@ export default function AppLayout({ children }) {
                     <div className="flex items-center gap-3 shrink-0">
                         <Link href={auth?.user ? route('dashboard') : route('home')} className="flex items-center gap-2.5 group">
                             <img
-                                src="/images/logo/ficct.png"
+                                src={publicAsset('/images/logo/ficct.png')}
                                 alt="Escudo FICCT UAGRM"
                                 className="w-10 h-10 object-contain shrink-0 group-hover:scale-105 transition-transform drop-shadow-xs"
                             />
@@ -132,7 +133,7 @@ export default function AppLayout({ children }) {
                                         trigger={
                                             <button className="flex items-center gap-2 p-1 pr-3 rounded-full border transition-all hover:bg-black/5 border-theme-border bg-theme-card shadow-sm cursor-pointer">
                                                 <img
-                                                    src={auth.user.foto_perfil}
+                                                    src={publicAsset(auth.user.foto_perfil)}
                                                     alt="Avatar"
                                                     className="w-7 h-7 rounded-full object-cover border border-theme-border"
                                                 />
@@ -258,7 +259,7 @@ export default function AppLayout({ children }) {
                         <div className="md:col-span-2">
                             <div className="flex items-center gap-2 mb-3">
                                 <img
-                                    src="/images/logo/ficct.png"
+                                    src={publicAsset('/images/logo/ficct.png')}
                                     alt="FICCT UAGRM"
                                     className="w-9 h-9 object-contain drop-shadow-xs"
                                 />

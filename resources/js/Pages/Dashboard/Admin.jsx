@@ -1,3 +1,6 @@
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { appPath } from '../../appPath.js';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
@@ -89,6 +92,7 @@ export default function Admin({
     estudiantesSeguimiento = [],
     rankingEmpresas = [],
     comunicados = [],
+    planes = [],
     isSecretaria = false,
     initialTab = 'resumen',
 }) {
@@ -105,14 +109,61 @@ export default function Admin({
     const [subTabMetricas, setSubTabMetricas] = useState('empleos'); // 'empleos' | 'estudiantes' | 'paginas'
     const [selectedEstudianteFicha, setSelectedEstudianteFicha] = useState(null);
 
+    // Modal edición de membresía / plan institucional (Dirección)
+    const [editingSubEmpresa, setEditingSubEmpresa] = useState(null);
+    const [subFormData, setSubFormData] = useState({
+        plan_id: '',
+        estado: 'ACTIVA',
+        fecha_fin: '',
+    });
+    const [savingSub, setSavingSub] = useState(false);
+
+    const handleOpenEditSub = (emp) => {
+        const ultSub = emp.suscripciones && emp.suscripciones.length > 0 ? emp.suscripciones[emp.suscripciones.length - 1] : null;
+        setEditingSubEmpresa(emp);
+        setSubFormData({
+            plan_id: ultSub?.plan_id || (planes[0]?.id || 1),
+            estado: ultSub?.estado || 'ACTIVA',
+            fecha_fin: ultSub?.fecha_fin ? ultSub.fecha_fin.split('T')[0] : new Date(Date.now() + 30 * 24 * 3600 * 1000).toISOString().split('T')[0],
+        });
+    };
+
+    const handleSaveSub = (e) => {
+        e.preventDefault();
+        if (!editingSubEmpresa) return;
+        setSavingSub(true);
+        router.post(route('dashboard.empresas.suscripcion', editingSubEmpresa.id), subFormData, {
+            preserveScroll: true,
+            onSuccess: () => {
+                setEditingSubEmpresa(null);
+                Swal.fire({
+                    icon: 'success',
+                    title: 'Membresía Actualizada',
+                    text: 'El plan institucional de la empresa fue actualizado exitosamente.',
+                    confirmButtonColor: '#2563eb',
+                });
+            },
+            onError: (errors) => {
+                Swal.fire({
+                    icon: 'error',
+                    title: 'Error',
+                    text: Object.values(errors)[0] || 'No se pudo actualizar la suscripción.',
+                    confirmButtonColor: '#dc2626',
+                });
+            },
+            onFinish: () => setSavingSub(false),
+        });
+    };
+
     const { url: pageUrl } = usePage();
 
     useEffect(() => {
         if (!pageUrl) return;
-        const query = new URLSearchParams(pageUrl.includes('?') ? pageUrl.split('?')[1] : '').get('tab');
+        const currentUrl = new URL(pageUrl, window.location.origin);
+        const query = currentUrl.searchParams.get('tab');
         if (query) {
             setActiveTab(query);
-        } else if (pageUrl === '/dashboard' || pageUrl.startsWith('/dashboard?')) {
+        } else if (appPath(currentUrl.pathname) === new URL(route('dashboard')).pathname) {
             setActiveTab('resumen');
         }
     }, [pageUrl]);
@@ -129,7 +180,7 @@ export default function Admin({
             const t = urlParams.get('tab');
             if (t) {
                 setActiveTab(t);
-            } else if (window.location.pathname === '/dashboard') {
+            } else if (route().current('dashboard')) {
                 setActiveTab('resumen');
             }
 
@@ -1047,12 +1098,12 @@ export default function Admin({
                                                 {/* IZQUIERDA: EMPRESA, TÍTULO Y BADGES */}
                                                 <div className="flex items-start gap-4 flex-1">
                                                     <img
-                                                        src={
+                                                        src={publicAsset(
                                                             emp.empresa_logo ||
                                                             `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                 emp.empresa
                                                             )}&background=0284c7&color=fff&bold=true`
-                                                        }
+                                                        )}
                                                         alt="Logo"
                                                         className="w-12 h-12 rounded-2xl object-cover border border-theme-border shrink-0 shadow-xs"
                                                         onError={(e) => {
@@ -1156,7 +1207,7 @@ export default function Admin({
                                             >
                                                 <div className="flex items-start gap-3">
                                                     <img
-                                                        src={est.foto_perfil}
+                                                        src={publicAsset(est.foto_perfil)}
                                                         alt="Avatar"
                                                         className="w-12 h-12 rounded-2xl object-cover border border-theme-border shrink-0 shadow-xs group-hover:scale-105 transition-transform"
                                                     />
@@ -1438,7 +1489,7 @@ export default function Admin({
                                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-theme-border/60">
                                                 <div className="flex items-center gap-3">
                                                     <img
-                                                        src={pas.estudiante?.user?.foto_perfil || `https://ui-avatars.com/api/?name=${encodeURIComponent(pas.estudiante?.user?.name || 'Estudiante')}&background=0284c7&color=fff&bold=true`}
+                                                        src={publicAsset(pas.estudiante?.user?.foto_perfil || `https://ui-avatars.com/api/?name=${encodeURIComponent(pas.estudiante?.user?.name || 'Estudiante')}&background=0284c7&color=fff&bold=true`)}
                                                         alt="Estudiante"
                                                         className="w-12 h-12 rounded-2xl object-cover border border-theme-border shrink-0 shadow-xs"
                                                     />
@@ -1778,7 +1829,7 @@ export default function Admin({
                                                             <td className="py-3 px-3">
                                                                 <div className="flex items-center gap-2.5">
                                                                     <img
-                                                                        src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`}
+                                                                        src={publicAsset(emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`)}
                                                                         alt="Logo"
                                                                         className="w-8 h-8 rounded-xl object-cover border border-theme-border shadow-xs shrink-0"
                                                                     />
@@ -1941,6 +1992,7 @@ export default function Admin({
                                             <th className="py-2.5 px-3">Estado Suscripción</th>
                                             <th className="py-2.5 px-3">Vigencia</th>
                                             <th className="py-2.5 px-3 text-right">Aporte Acumulado</th>
+                                            <th className="py-2.5 px-3 text-right">Gestión</th>
                                         </tr>
                                     </thead>
                                     <tbody className="divide-y divide-theme-border/60">
@@ -1952,7 +2004,7 @@ export default function Admin({
                                                     <td className="py-3 px-3">
                                                         <div className="flex items-center gap-2">
                                                             <img
-                                                                src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`}
+                                                                src={publicAsset(emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial)}&background=2563eb&color=fff&bold=true`)}
                                                                 alt="Logo"
                                                                 className="w-7 h-7 rounded-lg object-cover border border-theme-border shadow-xs shrink-0"
                                                             />
@@ -1979,6 +2031,17 @@ export default function Admin({
                                                     </td>
                                                     <td className="py-3 px-3 text-right font-black font-mono text-theme-text">
                                                         Bs. {totalPagos.toLocaleString()}
+                                                    </td>
+                                                    <td className="py-3 px-3 text-right whitespace-nowrap">
+                                                        <button
+                                                            type="button"
+                                                            onClick={() => handleOpenEditSub(emp)}
+                                                            className="px-2.5 py-1 rounded-xl text-[11px] font-bold bg-theme-bg border border-theme-border text-theme-text hover:border-blue-500 hover:text-blue-600 transition-all cursor-pointer shadow-2xs inline-flex items-center gap-1"
+                                                            title="Editar membresía o plan institucional"
+                                                        >
+                                                            <span>✏️</span>
+                                                            <span>Editar Plan</span>
+                                                        </button>
                                                     </td>
                                                 </tr>
                                             );
@@ -2028,10 +2091,15 @@ export default function Admin({
                                                     </td>
                                                     <td className="py-3 px-3 text-theme-text/80">
                                                         <span className="inline-flex items-center gap-1.5 text-xs">
-                                                            {p.metodo_pago === 'QR' || p.metodo_pago === 'PAGO_FACIL_QR' ? (
+                                                            {p.metodo_pago?.includes('STRIPE') ? (
                                                                 <>
-                                                                    <QrCodeIcon className="w-3.5 h-3.5 text-blue-600" />
-                                                                    <span>PagoFácil QR</span>
+                                                                    <CreditCardIcon className="w-3.5 h-3.5 text-indigo-600" />
+                                                                    <span className="font-bold text-[#635BFF]">Stripe (Tarjeta)</span>
+                                                                </>
+                                                            ) : p.metodo_pago === 'QR' || p.metodo_pago === 'PAGO_FACIL_QR' || p.metodo_pago === 'QR_PAGOFACIL' ? (
+                                                                <>
+                                                                    <QrCodeIcon className="w-3.5 h-3.5 text-emerald-600" />
+                                                                    <span className="font-semibold text-emerald-700 dark:text-emerald-400">QR Simple (BNB)</span>
                                                                 </>
                                                             ) : p.metodo_pago === 'TRANSFERENCIA' ? (
                                                                 <>
@@ -2239,7 +2307,7 @@ export default function Admin({
                                                         <td className="py-3.5 px-4">
                                                             <div className="flex items-center gap-3">
                                                                 <img
-                                                                    src={est.foto_perfil}
+                                                                    src={publicAsset(est.foto_perfil)}
                                                                     alt="Avatar"
                                                                     className="w-9 h-9 rounded-xl object-cover border border-theme-border shrink-0"
                                                                 />
@@ -2446,10 +2514,7 @@ export default function Admin({
                                                 className="w-full px-3 py-2 rounded-xl bg-theme-bg border border-theme-border text-xs text-theme-text focus:ring-2 focus:ring-blue-500"
                                             >
                                                 <option value="Todas las Carreras FICCT">Todas las Carreras FICCT</option>
-                                                <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                                <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                                <option value="Ingeniería en Redes y Telecomunicaciones">Ing. en Redes y Telecom.</option>
-                                                <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                                <CarreraOptions />
                                             </select>
                                         </div>
                                     </div>
@@ -2670,7 +2735,7 @@ export default function Admin({
                                                         {/* Thumbnail con relación de aspecto banner */}
                                                         <div className="w-full sm:w-44 h-24 rounded-xl overflow-hidden bg-slate-900 border border-theme-border/60 shrink-0 relative group">
                                                             <img
-                                                                src={c.imagen_url}
+                                                                src={publicAsset(c.imagen_url)}
                                                                 alt={c.titulo}
                                                                 className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                                                             />
@@ -2879,7 +2944,7 @@ export default function Admin({
                                                     <div className="relative">
                                                         <div className="w-16 h-16 min-w-[64px] min-h-[64px] max-w-[64px] max-h-[64px] rounded-2xl overflow-hidden border border-theme-border bg-white shadow-xs shrink-0 flex items-center justify-center p-1">
                                                             <img
-                                                                src={emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`}
+                                                                src={publicAsset(emp.logo_url || `https://ui-avatars.com/api/?name=${encodeURIComponent(emp.nombre_comercial || 'E')}&background=0284c7&color=fff&bold=true`)}
                                                                 alt={emp.nombre_comercial}
                                                                 className="w-full h-full object-contain"
                                                             />
@@ -3276,12 +3341,12 @@ export default function Admin({
                             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-theme-border pb-5">
                                 <div className="flex items-center gap-4">
                                     <img
-                                        src={
+                                        src={publicAsset(
                                             selectedEstudianteFicha.foto_perfil ||
                                             `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                 selectedEstudianteFicha.nombre || 'E'
                                             )}&background=0284c7&color=fff&bold=true`
-                                        }
+                                        )}
                                         alt="Avatar"
                                         className="w-16 h-16 rounded-2xl object-cover border-2 border-theme-border shrink-0 shadow-md"
                                         onError={(e) => {
@@ -3611,6 +3676,153 @@ export default function Admin({
                                     Cerrar Ficha
                                 </button>
                             </div>
+                        </div>
+                    </div>
+                )}
+
+                {/* ==================================================== */}
+                {/* MODAL: EDITAR / ASIGNAR PLAN Y MEMBRESÍA INSTITUCIONAL A EMPRESA */}
+                {/* ==================================================== */}
+                {editingSubEmpresa && (
+                    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs animate-in fade-in duration-200">
+                        <div className="bg-theme-card border border-theme-border rounded-3xl p-6 md:p-8 max-w-lg w-full shadow-2xl space-y-6 relative">
+                            {/* Header */}
+                            <div className="flex items-start justify-between">
+                                <div className="flex items-center gap-3">
+                                    <div className="w-12 h-12 rounded-2xl bg-blue-500/10 text-blue-600 dark:text-blue-400 flex items-center justify-center shrink-0">
+                                        <CreditCardIcon className="w-6 h-6" />
+                                    </div>
+                                    <div>
+                                        <h3 className="text-base md:text-lg font-black text-theme-text">
+                                            Gestión de Membresía Empresarial
+                                        </h3>
+                                        <p className="text-xs text-theme-text/60">
+                                            {editingSubEmpresa.nombre_comercial} {editingSubEmpresa.nit ? `• NIT: ${editingSubEmpresa.nit}` : ''}
+                                        </p>
+                                    </div>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => setEditingSubEmpresa(null)}
+                                    className="p-2 rounded-xl text-theme-text/40 hover:text-theme-text hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                >
+                                    <XMarkIcon className="w-5 h-5" />
+                                </button>
+                            </div>
+
+                            <form onSubmit={handleSaveSub} className="space-y-4">
+                                {/* Seleccionar Plan */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1.5">
+                                        Plan Institucional Asignado
+                                    </label>
+                                    <select
+                                        value={subFormData.plan_id}
+                                        onChange={(e) => setSubFormData({ ...subFormData, plan_id: e.target.value })}
+                                        required
+                                        className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-theme-bg border border-theme-border text-theme-text focus:ring-2 focus:ring-blue-500"
+                                    >
+                                        {planes && planes.map((p) => (
+                                            <option key={p.id} value={p.id}>
+                                                {p.nombre} — {parseFloat(p.precio) > 0 ? `Bs. ${p.precio} BOB` : 'Gratuito'} ({p.limite_ofertas} ofertas, {p.duracion_dias || 30} días)
+                                            </option>
+                                        ))}
+                                    </select>
+                                </div>
+
+                                {/* Estado */}
+                                <div>
+                                    <label className="block text-xs font-bold text-theme-text mb-1.5">
+                                        Estado de la Suscripción
+                                    </label>
+                                    <select
+                                        value={subFormData.estado}
+                                        onChange={(e) => setSubFormData({ ...subFormData, estado: e.target.value })}
+                                        required
+                                        className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-theme-bg border border-theme-border text-theme-text focus:ring-2 focus:ring-blue-500"
+                                    >
+                                        <option value="ACTIVA">ACTIVA (Habilitada para publicar convocatorias)</option>
+                                        <option value="VENCIDA">VENCIDA (Expirada)</option>
+                                        <option value="AGOTADA">AGOTADA (Cupo de ofertas alcanzado)</option>
+                                        <option value="PENDIENTE_PAGO">PENDIENTE_PAGO (En espera de confirmación)</option>
+                                    </select>
+                                </div>
+
+                                {/* Fecha Fin */}
+                                <div>
+                                    <div className="flex items-center justify-between mb-1.5">
+                                        <label className="text-xs font-bold text-theme-text">
+                                            Fecha de Vencimiento
+                                        </label>
+                                        <div className="flex gap-1">
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const d = new Date();
+                                                    d.setDate(d.getDate() + 30);
+                                                    setSubFormData({ ...subFormData, fecha_fin: d.toISOString().split('T')[0] });
+                                                }}
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 cursor-pointer"
+                                            >
+                                                +30 días
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const d = new Date();
+                                                    d.setDate(d.getDate() + 90);
+                                                    setSubFormData({ ...subFormData, fecha_fin: d.toISOString().split('T')[0] });
+                                                }}
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 cursor-pointer"
+                                            >
+                                                +90 días
+                                            </button>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const d = new Date();
+                                                    d.setDate(d.getDate() + 365);
+                                                    setSubFormData({ ...subFormData, fecha_fin: d.toISOString().split('T')[0] });
+                                                }}
+                                                className="text-[10px] font-bold px-2 py-0.5 rounded-md bg-blue-500/10 text-blue-600 dark:text-blue-400 hover:bg-blue-500/20 cursor-pointer"
+                                            >
+                                                +1 año
+                                            </button>
+                                        </div>
+                                    </div>
+                                    <input
+                                        type="date"
+                                        value={subFormData.fecha_fin}
+                                        onChange={(e) => setSubFormData({ ...subFormData, fecha_fin: e.target.value })}
+                                        required
+                                        className="w-full px-3.5 py-2.5 rounded-xl text-xs bg-theme-bg border border-theme-border text-theme-text focus:ring-2 focus:ring-blue-500"
+                                    />
+                                </div>
+
+                                <div className="pt-4 border-t border-theme-border flex items-center justify-end gap-2.5">
+                                    <button
+                                        type="button"
+                                        onClick={() => setEditingSubEmpresa(null)}
+                                        className="px-4 py-2.5 rounded-xl text-xs font-bold text-theme-text/70 hover:bg-black/5 dark:hover:bg-white/5 transition-colors cursor-pointer"
+                                    >
+                                        Cancelar
+                                    </button>
+                                    <button
+                                        type="submit"
+                                        disabled={savingSub}
+                                        className="px-5 py-2.5 rounded-xl text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-md hover:shadow-blue-500/25 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                                    >
+                                        {savingSub ? (
+                                            <>
+                                                <div className="w-3.5 h-3.5 border-2 border-white/30 border-t-white rounded-full animate-spin" />
+                                                <span>Guardando...</span>
+                                            </>
+                                        ) : (
+                                            <span>Guardar Cambios</span>
+                                        )}
+                                    </button>
+                                </div>
+                            </form>
                         </div>
                     </div>
                 )}

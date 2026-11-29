@@ -24,9 +24,9 @@ class ProfileUpdateRequest extends FormRequest
                 'lowercase',
                 'email',
                 'max:150',
-                Rule::unique(User::class, 'email')->ignore($this->user()->id),
+                Rule::unique(User::class, 'email')->ignore($this->user()),
             ],
-            'ci' => ['required', 'string', 'max:20', Rule::unique(User::class, 'ci')->ignore($this->user()->id)],
+            'ci' => ['required', 'string', 'max:20', Rule::unique(User::class, 'ci')->ignore($this->user())],
             'telefono' => ['required', 'string', 'max:25', 'regex:/^[0-9]{7,10}$/'],
             'foto_perfil' => ['nullable', 'image', 'mimes:jpeg,png,jpg,gif,webp', 'max:2048'],
             // Campos extendidos para perfil de Estudiante

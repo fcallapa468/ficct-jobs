@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Entrevista extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'entrevistas';
+
+    protected $primaryKey = 'id_entrevistas';
     const UPDATED_AT = null;
 
     protected $fillable = [

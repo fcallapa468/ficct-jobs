@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
@@ -473,12 +474,12 @@ export default function ChatIndex({
                                         >
                                             <div className="flex items-start sm:items-center gap-3.5">
                                                 <img
-                                                    src={
+                                                    src={publicAsset(
                                                         emp.logo_url ||
                                                         `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                             emp.nombre_comercial || 'E'
                                                         )}&background=2563eb&color=fff&bold=true`
-                                                    }
+                                                    )}
                                                     alt="Logo"
                                                     className="w-12 h-12 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
                                                 />
@@ -592,7 +593,7 @@ export default function ChatIndex({
                             <div className="bg-gradient-to-r from-blue-900 to-indigo-950 text-white rounded-3xl p-6 shadow-md border border-blue-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                                 <div className="flex items-center gap-4">
                                     <img
-                                        src={canalDirector.foto_perfil}
+                                        src={publicAsset(canalDirector.foto_perfil)}
                                         alt="Director"
                                         className="w-14 h-14 rounded-2xl object-cover border-2 border-white/20 shrink-0"
                                     />
@@ -803,12 +804,12 @@ export default function ChatIndex({
                                                                                     {/* Datos del Estudiante */}
                                                                                     <div className="flex items-start sm:items-center gap-3.5 flex-1">
                                                                                         <img
-                                                                                            src={
+                                                                                            src={publicAsset(
                                                                                                 p.foto_perfil ||
                                                                                                 `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                                                     p.nombre || 'E'
                                                                                                 )}&background=2563eb&color=fff&bold=true`
-                                                                                            }
+                                                                                            )}
                                                                                             alt="Avatar"
                                                                                             className="w-11 h-11 rounded-2xl object-cover border border-theme-border shadow-xs shrink-0"
                                                                                         />
@@ -969,12 +970,12 @@ export default function ChatIndex({
                                                             }`}
                                                         >
                                                             <img
-                                                                src={
+                                                                src={publicAsset(
                                                                     c.estudiante?.user?.avatar_url ||
                                                                     `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                         c.estudiante?.user?.name || 'C'
                                                                     )}&background=2563eb&color=fff&size=128&bold=true`
-                                                                }
+                                                                )}
                                                                 alt="Avatar"
                                                                 className="w-10 h-10 rounded-xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
                                                             />
@@ -1014,12 +1015,12 @@ export default function ChatIndex({
                                                     <div className="p-3.5 sm:p-4 bg-theme-card border-b border-theme-border flex items-center justify-between gap-3 shrink-0">
                                                         <div className="flex items-center gap-3">
                                                             <img
-                                                                src={
+                                                                src={publicAsset(
                                                                     activePostulacion.estudiante?.user?.avatar_url ||
                                                                     `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                         activePostulacion.estudiante?.user?.name || 'C'
                                                                     )}&background=2563eb&color=fff&size=128&bold=true`
-                                                                }
+                                                                )}
                                                                 alt="Avatar"
                                                                 className="w-10 h-10 rounded-xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
                                                             />
@@ -1250,12 +1251,12 @@ export default function ChatIndex({
                                                     }`}
                                                 >
                                                     <img
-                                                        src={
+                                                        src={publicAsset(
                                                             c.oferta?.empresa?.logo_url ||
                                                             `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                 c.oferta?.empresa?.nombre_comercial || 'E'
                                                             )}&background=0D8ABC&color=fff&size=128&bold=true`
-                                                        }
+                                                        )}
                                                         alt="Logo"
                                                         className="w-10 h-10 rounded-xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
                                                     />
@@ -1296,12 +1297,12 @@ export default function ChatIndex({
                                             <div className="p-3.5 sm:p-4 bg-theme-card border-b border-theme-border flex items-center justify-between gap-3 shrink-0">
                                                 <div className="flex items-center gap-3">
                                                     <img
-                                                        src={
+                                                        src={publicAsset(
                                                             activePostulacion.oferta?.empresa?.logo_url ||
                                                             `https://ui-avatars.com/api/?name=${encodeURIComponent(
                                                                 activePostulacion.oferta?.empresa?.nombre_comercial || 'E'
                                                             )}&background=0D8ABC&color=fff&size=128&bold=true`
-                                                        }
+                                                        )}
                                                         alt="Logo"
                                                         className="w-10 h-10 rounded-xl object-cover border border-theme-border shrink-0 bg-white shadow-xs"
                                                     />

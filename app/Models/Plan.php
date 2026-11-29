@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Plan extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'planes';
+
+    protected $primaryKey = 'id_planes';
     public $timestamps = false;
 
     protected $fillable = [

@@ -1,3 +1,5 @@
+import { publicAsset } from '../publicAsset.js';
+import { appPath } from '../appPath.js';
 import React, { useState, useEffect } from 'react';
 import { Link, router, usePage } from '@inertiajs/react';
 import AudienceSwitcher from '../Components/AudienceSwitcher';
@@ -72,19 +74,27 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         ? route('dashboard', { tab: 'perfil' })
         : route('dashboard');
     const menuItems = auth?.menu || [];
+    const empresaReelsItem = { id: 'empresa-reels', slug: 'empresa.reels', nombre: 'Reels', ruta: '/dashboard?tab=reels' };
+    const sidebarItems = user?.rol_nombre === 'EMPRESA' && !menuItems.some((item) => item.slug === empresaReelsItem.slug)
+        ? [...menuItems, empresaReelsItem]
+        : menuItems;
 
-    const currentPath = window.location.pathname;
-    const currentQuery = new URLSearchParams(window.location.search).get('tab') || '';
+    const currentUrl = new URL(usePage().url, window.location.origin);
+    const currentPath = appPath(currentUrl.pathname);
+    const currentQuery = currentUrl.searchParams.get('tab') || '';
+    const dashboardPath = new URL(route('dashboard')).pathname;
 
-    const isItemActive = (item) => {
-        if (item.ruta.includes('?tab=')) {
-            const tabParam = item.ruta.split('?tab=')[1];
-            return currentPath === '/dashboard' && (currentQuery === tabParam || (!currentQuery && (tabParam === 'resumen' || tabParam === 'candidatos' || tabParam === 'tablero')));
+    const isItemActive = (href) => {
+        const destination = new URL(href, window.location.origin);
+        if (destination.pathname !== currentPath || destination.origin !== currentUrl.origin) {
+            return false;
         }
-        if (item.ruta === '/dashboard') {
-            return currentPath === '/dashboard' && (!currentQuery || currentQuery === 'candidatos' || currentQuery === 'resumen' || currentQuery === 'tablero');
+        if (currentPath === dashboardPath) {
+            const tab = destination.searchParams.get('tab');
+            const defaultTabs = ['', 'resumen', 'candidatos', 'tablero'];
+            return tab ? currentQuery === tab || (!currentQuery && defaultTabs.includes(tab)) : defaultTabs.includes(currentQuery);
         }
-        return currentPath === item.ruta;
+        return true;
     };
 
     const renderSidebarIcon = (item) => {
@@ -159,7 +169,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                 <div className="p-4 border-b border-theme-border/70 flex items-center justify-between shrink-0">
                     <Link href={route('dashboard')} className="flex items-center gap-3 overflow-hidden group">
                         <img
-                            src="/images/logo/ficct.png"
+                            src={publicAsset('/images/logo/ficct.png')}
                             alt="Escudo FICCT UAGRM"
                             className="w-10 h-10 object-contain shrink-0 group-hover:scale-105 transition-transform drop-shadow-xs"
                         />
@@ -214,12 +224,13 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                         </div>
                     )}
 
-                    {menuItems.map((item) => {
-                        const active = isItemActive(item);
+                    {sidebarItems.map((item) => {
+                        const href = appPath(item.ruta);
+                        const active = isItemActive(href);
                         return (
                             <Link
                                 key={item.id}
-                                href={item.ruta}
+                                href={href}
                                 className={`flex items-center justify-between px-3 py-2.5 rounded-xl font-bold text-xs transition-all duration-200 group relative ${
                                     active
                                         ? 'bg-blue-600 text-white shadow-md shadow-blue-500/20'
@@ -251,7 +262,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                                 title="Mi Perfil"
                             >
                                 <img
-                                    src={user.foto_perfil}
+                                    src={publicAsset(user.foto_perfil)}
                                     alt="Avatar"
                                     className="w-9 h-9 rounded-xl object-cover border border-theme-border shrink-0 shadow-sm"
                                 />
@@ -324,7 +335,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                             trigger={
                                 <button className="flex items-center gap-2 p-1 rounded-full border border-theme-border bg-theme-card hover:bg-black/5 dark:hover:bg-white/5 transition-all shadow-sm cursor-pointer">
                                     <img
-                                        src={user?.foto_perfil}
+                                        src={publicAsset(user?.foto_perfil)}
                                         alt="Avatar"
                                         className="w-7 h-7 rounded-full object-cover border border-theme-border"
                                     />

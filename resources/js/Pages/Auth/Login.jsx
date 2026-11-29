@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
@@ -35,13 +36,13 @@ export default function Login({ canResetPassword = false, status = null }) {
                 <div className="text-center">
                     <Link href={route('home')} className="inline-flex items-center gap-2 mb-3 group">
                         <img
-                            src="/images/logo/ficct.png"
+                            src={publicAsset('/images/logo/ficct.png')}
                             alt="Escudo FICCT UAGRM"
                             className="w-16 h-16 object-contain group-hover:scale-105 transition-transform drop-shadow-md mx-auto"
                         />
                     </Link>
                     <h2 className="text-2xl font-black text-theme-text">
-                        Bienvenido a FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
+                        Bienvenido a FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
                     </h2>
                     <p className="text-xs text-theme-text/60 mt-1">
                         Portal Laboral y de Pasantías Oficial • FICCT UAGRM

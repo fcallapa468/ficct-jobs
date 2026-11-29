@@ -1,3 +1,4 @@
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState } from 'react';
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
@@ -65,13 +66,13 @@ export default function Empresas({ stats = {} }) {
                     <div className="flex items-center gap-3">
                         <Link href={route('home')} className="flex items-center gap-2.5 group">
                             <img
-                                src="/images/logo/ficct.png"
+                                src={publicAsset('/images/logo/ficct.png')}
                                 alt="Escudo FICCT UAGRM"
                                 className="w-10 h-10 object-contain drop-shadow-xs group-hover:scale-105 transition-transform"
                             />
                             <div className="flex flex-col">
                                 <span className="text-base sm:text-lg font-black tracking-tight leading-none text-theme-text">
-                                    FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span> • Empresas
+                                    FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span> • Empresas
                                 </span>
                             </div>
                         </Link>

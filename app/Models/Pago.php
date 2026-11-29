@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Pago extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'pagos';
+
+    protected $primaryKey = 'id_pagos';
     const UPDATED_AT = null;
 
     protected $fillable = [

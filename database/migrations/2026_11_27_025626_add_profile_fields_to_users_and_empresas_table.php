@@ -11,17 +11,18 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::table('users', function (Blueprint $table) {
-            if (!Schema::hasColumn('users', 'cargo')) {
+        $usuarios = Schema::hasTable('usuarios') ? 'usuarios' : 'users';
+        Schema::table($usuarios, function (Blueprint $table) use ($usuarios) {
+            if (!Schema::hasColumn($usuarios, 'cargo')) {
                 $table->string('cargo')->nullable()->after('telefono');
             }
-            if (!Schema::hasColumn('users', 'fecha_nacimiento')) {
+            if (!Schema::hasColumn($usuarios, 'fecha_nacimiento')) {
                 $table->date('fecha_nacimiento')->nullable()->after('cargo');
             }
-            if (!Schema::hasColumn('users', 'linkedin_url')) {
+            if (!Schema::hasColumn($usuarios, 'linkedin_url')) {
                 $table->string('linkedin_url')->nullable()->after('fecha_nacimiento');
             }
-            if (!Schema::hasColumn('users', 'bio')) {
+            if (!Schema::hasColumn($usuarios, 'bio')) {
                 $table->text('bio')->nullable()->after('linkedin_url');
             }
         });
@@ -68,7 +69,8 @@ return new class extends Migration
      */
     public function down(): void
     {
-        Schema::table('users', function (Blueprint $table) {
+        $usuarios = Schema::hasTable('usuarios') ? 'usuarios' : 'users';
+        Schema::table($usuarios, function (Blueprint $table) {
             $table->dropColumn(['cargo', 'fecha_nacimiento', 'linkedin_url', 'bio']);
         });
 

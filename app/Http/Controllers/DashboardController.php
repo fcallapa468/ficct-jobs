@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use App\Models\User;
@@ -105,7 +106,7 @@ class DashboardController extends Controller
             $q->where('estado', 'CONTRATADO')
               ->orWhereHas('evaluaciones');
         })
-        ->orderBy('id', 'desc')
+        ->orderBy('id_postulaciones', 'desc')
         ->get();
 
         $totalEvaluadas = $pasantias->filter(fn ($p) => $p->evaluacionEmpresa !== null)->count();
@@ -122,11 +123,11 @@ class DashboardController extends Controller
         // 6. Empresas, Suscripciones y Libro de Transacciones (Control Financiero para Dirección)
         $empresasFinanzas = Empresa::with(['user', 'suscripciones.plan', 'pagos'])
             ->withCount('ofertas')
-            ->orderBy('id', 'asc')
+            ->orderBy('id_empresas', 'asc')
             ->get();
 
         $citasValidacion = \Illuminate\Support\Facades\Schema::hasTable('citas_validacion')
-            ? \Illuminate\Support\Facades\DB::table('citas_validacion')->orderBy('created_at', 'desc')->get()
+            ? \Illuminate\Support\Facades\DB::table('citas_validacion')->select('*', 'id_citas_validacion as id')->orderBy('created_at', 'desc')->get()
             : collect();
 
         $totalRecaudado = (float) Pago::where('estado', 'APROBADO')->sum('monto');
@@ -135,7 +136,7 @@ class DashboardController extends Controller
         $empresasVerificadas = $empresasFinanzas->where('verificada', true)->count();
 
         $pagosRecientes = Pago::with(['empresa', 'suscripcion.plan'])
-            ->orderBy('id', 'desc')
+            ->orderBy('id_pagos', 'desc')
             ->limit(25)
             ->get();
 
@@ -148,10 +149,10 @@ class DashboardController extends Controller
                     'evaluaciones',
                     'evaluacionEmpresa',
                     'evaluacionEstudiante',
-                ])->orderBy('id', 'desc');
+                ])->orderBy('id_postulaciones', 'desc');
             }
         ])
-        ->orderBy('id', 'asc')
+        ->orderBy('id_estudiantes', 'asc')
         ->get()
         ->map(function ($est) {
             $contratada = $est->postulaciones->firstWhere('estado', 'CONTRATADO');
@@ -396,7 +397,8 @@ class DashboardController extends Controller
             'pagosRecientes' => $pagosRecientes,
             'estudiantesSeguimiento' => $estudiantesSeguimiento,
             'rankingEmpresas' => $rankingEmpresas,
-            'comunicados' => Comunicado::orderBy('orden', 'asc')->orderBy('id', 'desc')->get(),
+            'planes' => Plan::where('estado', 'ACTIVO')->get(),
+            'comunicados' => Comunicado::orderBy('orden', 'asc')->orderBy('id_comunicados', 'desc')->get(),
             'isSecretaria' => $user->isSecretaria(),
             'initialTab' => $request->query('tab', 'resumen'),
         ]);
@@ -427,7 +429,7 @@ class DashboardController extends Controller
         $suscripcion = Suscripcion::with('plan')
             ->where('empresa_id', $empresa->id)
             ->where('estado', 'ACTIVA')
-            ->orderBy('id', 'desc')
+            ->orderBy('id_suscripciones', 'desc')
             ->first();
 
         // Mis ofertas publicadas
@@ -466,7 +468,7 @@ class DashboardController extends Controller
         // Pagos e historial de transacciones de esta empresa
         $pagosRecientes = Pago::with(['suscripcion.plan'])
             ->where('empresa_id', $empresa->id)
-            ->orderBy('id', 'desc')
+            ->orderBy('id_pagos', 'desc')
             ->limit(10)
             ->get();
 
@@ -498,6 +500,7 @@ class DashboardController extends Controller
             'empresa' => $empresa,
             'suscripcion' => $suscripcion,
             'misOfertas' => $misOfertas,
+            'misReels' => fn () => $empresa->reels()->whereNull('oferta_id')->where('activo', true)->latest('id_reels_ofertas')->get(),
             'postulacionesRecientes' => $postulacionesRecientes,
             'alertasFinPasantia' => $alertasFinPasantia,
             'planes' => Plan::where('estado', 'ACTIVO')->get(),
@@ -549,7 +552,7 @@ class DashboardController extends Controller
             ->where('estado', 'PUBLICADA')
             ->whereHas('empresa', fn ($q) => $q->where('verificada', true))
             ->where('fecha_cierre', '>=', now()->startOfDay())
-            ->whereRaw('(SELECT COUNT(*) FROM postulaciones WHERE postulaciones.oferta_id = ofertas.id AND postulaciones.estado = ?) < ofertas.vacantes', ['CONTRATADO'])
+            ->whereRaw('(SELECT COUNT(*) FROM postulaciones WHERE postulaciones.oferta_id = ofertas.id_ofertas AND postulaciones.estado = ?) < ofertas.vacantes', ['CONTRATADO'])
             ->orderBy('created_at', 'desc')
             ->limit(15)
             ->get();
@@ -559,7 +562,12 @@ class DashboardController extends Controller
         $initialTab = $request->query('tab', 'tablero');
 
         // Reels de Vacantes (Stories 9:16)
-        $reels = \App\Models\ReelOferta::with(['empresa', 'oferta'])->where('activo', true)->orderBy('id', 'desc')->get();
+        $reels = \App\Models\ReelOferta::with('empresa')
+            ->whereNull('oferta_id')
+            ->where('activo', true)
+            ->latest('id_reels_ofertas')
+            ->limit(3)
+            ->get();
 
         // Evaluaciones confidenciales Estudiantes -> Empresas
         $evaluacionesEmpresas = EvaluacionPasantia::with(['empresa', 'estudiante.user', 'postulacion.oferta'])
@@ -762,7 +770,7 @@ class DashboardController extends Controller
         $user = $request->user() ?: \Illuminate\Support\Facades\Auth::user();
 
         $validated = $request->validate([
-            'postulacion_id' => 'required|exists:postulaciones,id',
+            'postulacion_id' => 'required|exists:postulaciones,id_postulaciones',
             'calificacion_general' => 'required|integer|min:1|max:10',
             'comentarios' => 'required|string|min:5|max:2000',
             'criterios' => 'nullable|array',
@@ -979,6 +987,49 @@ class DashboardController extends Controller
     }
 
     /**
+     * Actualizar o asignar membresía/plan a una empresa (Dirección y Secretaría).
+     */
+    public function actualizarSuscripcionEmpresa(Request $request, $id)
+    {
+        $user = $request->user() ?: \Illuminate\Support\Facades\Auth::user();
+        if (!$user->isDirector() && !$user->isSecretaria()) {
+            abort(403, 'Solo la Dirección o Secretaría pueden gestionar membresías de empresas.');
+        }
+
+        $validated = $request->validate([
+            'plan_id' => 'required|exists:planes,id_planes',
+            'estado' => 'required|in:ACTIVA,VENCIDA,AGOTADA,PENDIENTE_PAGO',
+            'fecha_fin' => 'nullable|date',
+        ]);
+
+        $empresa = Empresa::findOrFail($id);
+        $plan = Plan::findOrFail($validated['plan_id']);
+
+        // Marcar suscripciones activas anteriores como VENCIDA
+        Suscripcion::where('empresa_id', $empresa->id)
+            ->where('estado', 'ACTIVA')
+            ->update(['estado' => 'VENCIDA']);
+
+        // Crear nueva suscripción asignada
+        $suscripcion = Suscripcion::create([
+            'empresa_id' => $empresa->id,
+            'plan_id' => $plan->id,
+            'fecha_inicio' => now(),
+            'fecha_fin' => $validated['fecha_fin'] ?: now()->addDays($plan->duracion_dias ?: 30),
+            'ofertas_publicadas' => 0,
+            'estado' => $validated['estado'],
+        ]);
+
+        BitacoraAcceso::registrar(
+            $user->id,
+            'ASIGNACION_MEMBRESIA',
+            "Dirección asignó el plan '{$plan->nombre}' ({$suscripcion->estado}) a {$empresa->nombre_comercial} con vigencia hasta {$suscripcion->fecha_fin}"
+        );
+
+        return back()->with('success', "Membresía de '{$empresa->nombre_comercial}' actualizada correctamente a '{$plan->nombre}' ({$suscripcion->estado}).");
+    }
+
+    /**
      * Actualizar estado de una cita / solicitud de validación de empresa.
      */
     public function actualizarEstadoCita(Request $request, $id)
@@ -993,12 +1044,12 @@ class DashboardController extends Controller
             'observaciones' => 'nullable|string|max:500',
         ]);
 
-        $cita = \Illuminate\Support\Facades\DB::table('citas_validacion')->where('id', $id)->first();
+        $cita = \Illuminate\Support\Facades\DB::table('citas_validacion')->where('id_citas_validacion', $id)->first();
         if (!$cita) {
             return back()->with('error', 'Solicitud no encontrada.');
         }
 
-        \Illuminate\Support\Facades\DB::table('citas_validacion')->where('id', $id)->update([
+        \Illuminate\Support\Facades\DB::table('citas_validacion')->where('id_citas_validacion', $id)->update([
             'estado' => $validated['estado'],
             'updated_at' => now(),
         ]);
@@ -1077,7 +1128,7 @@ class DashboardController extends Controller
             $suscripcion = Suscripcion::with('plan')
                 ->where('empresa_id', $empresa->id)
                 ->where('estado', 'ACTIVA')
-                ->orderBy('id', 'desc')
+                ->orderBy('id_suscripciones', 'desc')
                 ->first();
 
             $limiteOfertas = $suscripcion?->plan?->limite_ofertas ?? 1;
@@ -1095,7 +1146,7 @@ class DashboardController extends Controller
 
         $validated = $request->validate([
             'titulo' => ['required', 'string', 'max:150'],
-            'area_id' => ['required', 'exists:areas_laborales,id'],
+            'area_id' => ['required', 'exists:areas_laborales,id_areas_laborales'],
             'descripcion' => ['required', 'string', 'min:15'],
             'modalidad' => ['required', 'in:PRESENCIAL,REMOTO,HIBRIDO'],
             'tipo_contrato' => ['required', 'in:TIEMPO_COMPLETO,MEDIO_TIEMPO,PASANTIA,POR_PROYECTO'],
@@ -1105,10 +1156,9 @@ class DashboardController extends Controller
             'fecha_cierre' => ['nullable', 'date'],
             'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
             'fecha_inicio_estimada' => ['nullable', 'date'],
-            'video_url' => ['nullable', 'url', 'max:500'],
             'carrera_destinada' => ['nullable', 'string', 'max:150'],
             'habilidades' => ['nullable', 'array'],
-            'habilidades.*' => ['exists:habilidades,id'],
+            'habilidades.*' => ['exists:habilidades,id_habilidades'],
         ]);
 
         $oferta = Oferta::create([
@@ -1123,29 +1173,12 @@ class DashboardController extends Controller
             'vacantes' => $validated['vacantes'],
             'duracion_meses' => $validated['duracion_meses'] ?? 3,
             'fecha_inicio_estimada' => $validated['fecha_inicio_estimada'] ?? null,
-            'video_url' => $validated['video_url'] ?? null,
             'carrera_destinada' => $validated['carrera_destinada'] ?? 'Todas las Carreras FICCT',
             'fecha_publicacion' => now()->toDateString(),
             'fecha_cierre' => $validated['fecha_cierre'] ?: now()->addDays(30)->toDateString(),
             'estado' => $estadoInicial,
         ]);
 
-        // Si la empresa proveyó video de TikTok / YouTube Shorts, crear el Reel automáticamente
-        if (!empty($validated['video_url'])) {
-            \App\Models\ReelOferta::create([
-                'empresa_id' => $empresa->id,
-                'oferta_id' => $oferta->id,
-                'titulo' => $oferta->titulo,
-                'descripcion' => $oferta->descripcion,
-                'video_url' => $validated['video_url'],
-                'thumbnail_url' => 'https://images.unsplash.com/photo-1522071820081-009f0129c71c?auto=format&fit=crop&w=400&q=80',
-                'pildora_texto' => $oferta->modalidad,
-                'color_pildora' => '#2563eb',
-                'vistas_count' => 0,
-                'likes_count' => 0,
-                'activo' => true,
-            ]);
-        }
 
         if (!empty($validated['habilidades'])) {
             foreach ($validated['habilidades'] as $habId) {
@@ -1210,7 +1243,7 @@ class DashboardController extends Controller
 
         $validated = $request->validate([
             'titulo' => ['required', 'string', 'max:150'],
-            'area_id' => ['required', 'exists:areas_laborales,id'],
+            'area_id' => ['required', 'exists:areas_laborales,id_areas_laborales'],
             'descripcion' => ['required', 'string', 'min:15'],
             'modalidad' => ['required', 'in:PRESENCIAL,REMOTO,HIBRIDO'],
             'tipo_contrato' => ['required', 'in:TIEMPO_COMPLETO,MEDIO_TIEMPO,PASANTIA,POR_PROYECTO'],
@@ -1220,10 +1253,9 @@ class DashboardController extends Controller
             'fecha_cierre' => ['nullable', 'date'],
             'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
             'fecha_inicio_estimada' => ['nullable', 'date'],
-            'video_url' => ['nullable', 'url', 'max:500'],
             'carrera_destinada' => ['nullable', 'string', 'max:150'],
             'habilidades' => ['nullable', 'array'],
-            'habilidades.*' => ['exists:habilidades,id'],
+            'habilidades.*' => ['exists:habilidades,id_habilidades'],
         ]);
 
         $oferta->update([
@@ -1237,10 +1269,10 @@ class DashboardController extends Controller
             'vacantes' => $validated['vacantes'],
             'duracion_meses' => $validated['duracion_meses'] ?? 3,
             'fecha_inicio_estimada' => $validated['fecha_inicio_estimada'] ?? null,
-            'video_url' => $validated['video_url'] ?? null,
             'carrera_destinada' => $validated['carrera_destinada'] ?? 'Todas las Carreras FICCT',
             'fecha_cierre' => $validated['fecha_cierre'] ?: $oferta->fecha_cierre,
         ]);
+
 
         if (isset($validated['habilidades'])) {
             $oferta->habilidades()->sync($validated['habilidades']);
@@ -1249,6 +1281,91 @@ class DashboardController extends Controller
         BitacoraAcceso::registrar($user->id, 'ACTUALIZAR_OFERTA', "Oferta #{$oferta->id} ({$oferta->titulo}) actualizada por la empresa");
 
         return back()->with('success', '¡Vacante laboral actualizada exitosamente!');
+    }
+
+    private function reelUrlRule(): \Closure
+    {
+        return static function (string $attribute, string $value, \Closure $fail): void {
+            $url = parse_url($value);
+            $host = preg_replace('/^www\./', '', strtolower($url['host'] ?? ''));
+            $path = rtrim($url['path'] ?? '', '/');
+            parse_str($url['query'] ?? '', $query);
+
+            $valid = match ($host) {
+                'tiktok.com' => preg_match('~^/@[^/]+/video/[0-9]+$~D', $path),
+                'facebook.com', 'm.facebook.com' => preg_match('~^/reel/[0-9]+$|^/(?:[^/]+/)?videos/[0-9]+$~D', $path)
+                    || (in_array($path, ['/watch', '/video.php'], true) && is_string($query['v'] ?? null) && ctype_digit($query['v'])),
+                'youtube.com', 'm.youtube.com' => preg_match('~^/(?:shorts|embed)/[A-Za-z0-9_-]{11}$~D', $path)
+                    || ($path === '/watch' && is_string($query['v'] ?? null) && preg_match('~^[A-Za-z0-9_-]{11}$~D', $query['v'])),
+                'youtu.be' => preg_match('~^/[A-Za-z0-9_-]{11}$~D', $path),
+                default => false,
+            };
+
+            if (($url['scheme'] ?? '') !== 'https' || isset($url['user']) || isset($url['port']) || !$valid) {
+                $fail('Pega el enlace completo de un video público de TikTok, Facebook o YouTube.');
+            }
+        };
+    }
+
+    public function storeReel(Request $request): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isEmpresa() && $user->empresa, 403);
+
+        $validated = $request->validate([
+            'titulo' => ['required', 'string', 'max:150'],
+            'descripcion' => ['required', 'string', 'max:280'],
+            'video_url' => ['required', 'url:https', 'max:500', $this->reelUrlRule()],
+            'portada' => ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'],
+        ]);
+
+        unset($validated['portada']);
+        if ($request->hasFile('portada')) {
+            $validated['thumbnail_url'] = $this->guardarArchivoPortada($request);
+        }
+
+        $reel = $user->empresa->reels()->create($validated + ['activo' => true]);
+        BitacoraAcceso::registrar($user->id, 'PUBLICAR_REEL', "Reel #{$reel->id} publicado por la empresa.");
+
+        return redirect()->route('dashboard', ['tab' => 'reels'])->with('success', 'Reel publicado.');
+    }
+
+    public function guardarPortadaReel(Request $request, int $id): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isEmpresa() && $user->empresa, 403);
+
+        $reel = $user->empresa->reels()->whereNull('oferta_id')->where('activo', true)->findOrFail($id);
+        $request->validate(['portada' => ['required', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048']]);
+
+        $previous = $reel->thumbnail_url;
+        $reel->update(['thumbnail_url' => $this->guardarArchivoPortada($request)]);
+        if ($previous && str_starts_with($previous, '/storage/reel-covers/')) {
+            \Illuminate\Support\Facades\Storage::disk('public')->delete(substr($previous, strlen('/storage/')));
+        }
+
+        return redirect()->route('dashboard', ['tab' => 'reels'])->with('success', 'Portada actualizada.');
+    }
+
+    private function guardarArchivoPortada(Request $request): string
+    {
+        $path = $request->file('portada')->store('reel-covers', 'public');
+        if (!$path) {
+            throw \Illuminate\Validation\ValidationException::withMessages(['portada' => 'No se pudo guardar la portada.']);
+        }
+
+        return '/storage/'.$path;
+    }
+
+    public function retirarReel(Request $request, int $id): RedirectResponse
+    {
+        $user = $request->user();
+        abort_unless($user->isEmpresa() && $user->empresa, 403);
+
+        $reel = $user->empresa->reels()->whereNull('oferta_id')->findOrFail($id);
+        $reel->update(['activo' => false]);
+
+        return redirect()->route('dashboard', ['tab' => 'reels'])->with('success', 'Reel retirado.');
     }
 
     /**

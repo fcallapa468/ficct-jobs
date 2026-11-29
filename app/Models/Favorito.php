@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Favorito extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'favoritos';
+
+    protected $primaryKey = 'id_favoritos';
 
     protected $fillable = [
         'user_id',
@@ -18,11 +22,11 @@ class Favorito extends Model
 
     public function user()
     {
-        return $this->belongsTo(User::class);
+        return $this->belongsTo(User::class, 'user_id');
     }
 
     public function oferta()
     {
-        return $this->belongsTo(Oferta::class);
+        return $this->belongsTo(Oferta::class, 'oferta_id');
     }
 }

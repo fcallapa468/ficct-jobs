@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Moderacion extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'moderaciones';
+
+    protected $primaryKey = 'id_moderaciones';
     const UPDATED_AT = null;
 
     protected $fillable = [

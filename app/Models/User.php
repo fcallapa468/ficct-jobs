@@ -8,9 +8,13 @@ use Illuminate\Notifications\Notifiable;
 
 class User extends Authenticatable
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory, Notifiable;
 
-    protected $table = 'users';
+    protected $table = 'usuarios';
+
+    protected $primaryKey = 'id_usuarios';
 
     protected $fillable = [
         'rol_id',
@@ -93,7 +97,7 @@ class User extends Authenticatable
 
     public function favoritos()
     {
-        return $this->hasMany(Favorito::class);
+        return $this->hasMany(Favorito::class, 'user_id');
     }
 
     public function ofertasFavoritas()

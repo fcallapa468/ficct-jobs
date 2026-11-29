@@ -35,27 +35,35 @@ class RegisteredUserController extends Controller
 
         $request->validate([
             'tipo_cuenta' => ['required', 'in:estudiante,empresa'],
-            'name' => ['required', 'string', 'max:150', 'regex:/^[a-zA-ZáéíóúÁÉÍÓÚñÑ\s]+$/'],
-            'email' => ['required', 'string', 'lowercase', 'email', 'max:150', 'unique:users,email'],
-            'ci' => [$esEmpresa ? 'nullable' : 'required', 'string', 'max:20', 'unique:users,ci'],
+            'name' => ['required', 'string', 'max:150', $esEmpresa
+                ? "regex:/\A(?=.*[\p{L}0-9])[\p{L}\p{M}0-9 .,&'’()\-]+\z/u"
+                : 'regex:/\A(?=.*\p{L})[\p{L}\p{M} ]+\z/u'],
+            'email' => ['required', 'string', 'lowercase', 'email', 'regex:/\A[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+\z/', 'max:150', 'unique:usuarios,email'],
+            'ci' => [$esEmpresa ? 'nullable' : 'required', 'string', 'max:20', 'regex:/\A[0-9]+\z/', 'unique:usuarios,ci'],
             'telefono' => ['required', 'string', 'regex:/^[0-9]{7,10}$/'],
             'password' => ['required', 'confirmed', Rules\Password::defaults()],
             // Campos opcionales según el tipo
             'ru' => ['nullable', 'string', 'max:30'],
-            'carrera' => ['nullable', 'string', 'max:100'],
-            'nit' => [$esEmpresa ? 'required' : 'nullable', 'string', 'max:30'],
-            'razon_social' => ['nullable', 'string', 'max:150'],
+            'carrera' => [$esEmpresa ? 'nullable' : 'required', 'in:Ingeniería en Sistemas,Ingeniería en Redes y Telecomunicaciones,Ingeniería Informática,Ingeniería Robótica'],
+            'nit' => [$esEmpresa ? 'required' : 'nullable', 'string', 'max:30', 'regex:/\A[0-9]+\z/', 'unique:empresas,nit'],
+            'razon_social' => ['nullable', 'string', 'max:150', "regex:/\A(?=.*[\p{L}0-9])[\p{L}\p{M}0-9 .,&'’()\-]+\z/u"],
         ], [
             'name.required' => 'El nombre completo o de la organización es obligatorio.',
-            'name.regex' => 'El nombre solo debe contener letras y espacios (sin números ni símbolos).',
+            'name.regex' => $esEmpresa ? 'Ingresa un nombre de empresa válido.' : 'El nombre solo debe contener letras y espacios.',
             'email.required' => 'El correo electrónico es obligatorio.',
             'email.email' => 'Debe ingresar un formato de correo electrónico válido (ej. usuario@dominio.com).',
+            'email.regex' => 'El correo debe tener un dominio con punto (ej. usuario@dominio.com).',
             'email.unique' => 'Este correo electrónico ya se encuentra registrado en el sistema.',
             'ci.required' => 'El documento de identidad o representante es obligatorio.',
             'ci.unique' => 'Este número de documento ya está registrado.',
+            'ci.regex' => 'La cédula de identidad debe contener solo números.',
             'telefono.required' => 'El número de teléfono es obligatorio.',
             'telefono.regex' => 'El número de teléfono solo debe contener números (entre 7 y 10 dígitos).',
             'nit.required' => 'El NIT de la empresa es obligatorio.',
+            'nit.regex' => 'El NIT debe contener solo números.',
+            'nit.unique' => 'Este NIT ya está registrado.',
+            'razon_social.regex' => 'Ingresa una razón social válida.',
+            'carrera.in' => 'Selecciona una de las cuatro carreras de la FICCT.',
             'password.required' => 'La contraseña es obligatoria.',
             'password.confirmed' => 'La confirmación de la contraseña no coincide.',
         ]);

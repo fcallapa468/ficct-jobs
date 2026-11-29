@@ -1,7 +1,12 @@
+import CarreraOptions from '../../Components/CarreraOptions.jsx';
+import { publicAsset } from '../../publicAsset.js';
 ﻿import React from 'react';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '../../Components/AudienceSwitcher';
 import { BriefcaseIcon, AcademicCapIcon, BuildingOfficeIcon } from '../../Components/Icons';
+
+const digitsOnly = (value) => value.replace(/[^0-9]/g, '');
+const companyName = (value) => value.replace(/[^\p{L}\p{M}0-9 .,&'’()\-]/gu, '');
 
 export default function Register() {
     const urlParams = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
@@ -51,13 +56,13 @@ export default function Register() {
                 <div className="text-center">
                     <Link href={route('home')} className="inline-flex items-center gap-2 mb-3 group">
                         <img
-                            src="/images/logo/ficct.png"
+                            src={publicAsset('/images/logo/ficct.png')}
                             alt="Escudo FICCT UAGRM"
                             className="w-16 h-16 object-contain group-hover:scale-105 transition-transform drop-shadow-md mx-auto"
                         />
                     </Link>
                     <h2 className="text-2xl font-black text-theme-text">
-                        Crear Cuenta en FICCT<span className="text-blue-600 dark:text-blue-400">Jobs</span>
+                        Crear Cuenta en FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
                     </h2>
                     <p className="text-xs text-theme-text/60 mt-1">
                         Portal Laboral y de Pasantías Oficial • 4 Carreras FICCT UAGRM
@@ -129,12 +134,15 @@ export default function Register() {
 
                     <div>
                         <label className="block text-xs font-bold text-theme-text mb-1">
-                            {data.tipo_cuenta === 'estudiante' ? 'Nombre Completo (Solo letras)' : 'Nombre de la Empresa o Representante (Solo letras)'}
+                            {data.tipo_cuenta === 'estudiante' ? 'Nombre Completo (Solo letras)' : 'Nombre de la Empresa o Representante'}
                         </label>
                         <input
                             type="text"
                             value={data.name}
-                            onChange={(e) => setData('name', e.target.value.replace(/[^a-zA-ZáéíóúÁÉÍÓÚñÑ\s]/g, ''))}
+                            onChange={(e) => setData('name', data.tipo_cuenta === 'estudiante'
+                                ? e.target.value.replace(/[^\p{L}\p{M} ]/gu, '')
+                                : companyName(e.target.value))}
+                            maxLength={150}
                             required
                             placeholder="Ej. Carlos Mendoza"
                             className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -148,7 +156,19 @@ export default function Register() {
                             <input
                                 type="email"
                                 value={data.email}
-                                onChange={(e) => setData('email', e.target.value)}
+                                onChange={(e) => {
+                                    e.currentTarget.setCustomValidity('');
+                                    setData('email', e.currentTarget.value.replace(/\s/g, '').toLowerCase());
+                                }}
+                                onInvalid={(e) => e.currentTarget.setCustomValidity(
+                                    e.currentTarget.validity.valueMissing
+                                        ? 'Escribe tu correo electrónico.'
+                                        : 'Escribe un correo electrónico válido, por ejemplo, usuario@dominio.com.'
+                                )}
+                                pattern={'[^@\\s]+@[^@\\s.]+(?:\\.[^@\\s.]+)+'}
+                                title="Ejemplo de correo válido: usuario@dominio.com"
+                                maxLength={150}
+                                autoComplete="email"
                                 required
                                 placeholder="tu@correo.com"
                                 className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
@@ -160,9 +180,12 @@ export default function Register() {
                             <label className="block text-xs font-bold text-theme-text mb-1">Teléfono o Celular (Solo números)</label>
                             <input
                                 type="tel"
+                                inputMode="numeric"
+                                pattern="[0-9]{7,10}"
                                 maxLength={10}
+                                required
                                 value={data.telefono}
-                                onChange={(e) => setData('telefono', e.target.value.replace(/[^0-9]/g, ''))}
+                                onChange={(e) => setData('telefono', digitsOnly(e.target.value))}
                                 placeholder="70000000"
                                 className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none font-mono"
                             />
@@ -177,23 +200,26 @@ export default function Register() {
                                 <label className="block text-xs font-bold text-theme-text mb-1">Cédula de Identidad (CI)</label>
                                 <input
                                     type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]+"
+                                    maxLength={20}
+                                    required
                                     value={data.ci}
-                                    onChange={(e) => setData('ci', e.target.value)}
+                                    onChange={(e) => setData('ci', digitsOnly(e.target.value))}
                                     placeholder="Ej. 8493021"
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
+                                {errors.ci && <p className="mt-1 text-xs text-red-600 font-semibold">{errors.ci}</p>}
                             </div>
                             <div>
                                 <label className="block text-xs font-bold text-theme-text mb-1">Carrera FICCT *</label>
                                 <select
+                                    required
                                     value={data.carrera}
                                     onChange={(e) => setData('carrera', e.target.value)}
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none cursor-pointer font-medium"
                                 >
-                                    <option value="Ingeniería Informática">Ingeniería Informática</option>
-                                    <option value="Ingeniería en Sistemas">Ingeniería en Sistemas</option>
-                                    <option value="Ingeniería en Redes y Telecomunicaciones">Ingeniería en Redes y Telecomunicaciones</option>
-                                    <option value="Ciencias de la Computación">Ciencias de la Computación</option>
+                                    <CarreraOptions />
                                 </select>
                             </div>
                         </div>
@@ -203,8 +229,12 @@ export default function Register() {
                                 <label className="block text-xs font-bold text-theme-text mb-1">NIT de la Empresa</label>
                                 <input
                                     type="text"
+                                    inputMode="numeric"
+                                    pattern="[0-9]+"
+                                    maxLength={30}
+                                    required
                                     value={data.nit}
-                                    onChange={(e) => setData('nit', e.target.value)}
+                                    onChange={(e) => setData('nit', digitsOnly(e.target.value))}
                                     placeholder="Ej. 1029384756"
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
@@ -215,7 +245,8 @@ export default function Register() {
                                 <input
                                     type="text"
                                     value={data.razon_social}
-                                    onChange={(e) => setData('razon_social', e.target.value)}
+                                    onChange={(e) => setData('razon_social', companyName(e.target.value))}
+                                    maxLength={150}
                                     placeholder="Empresa S.R.L."
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
@@ -229,6 +260,8 @@ export default function Register() {
                             <label className="block text-xs font-bold text-theme-text mb-1">Contraseña</label>
                             <input
                                 type="password"
+                                minLength={8}
+                                autoComplete="new-password"
                                 value={data.password}
                                 onChange={(e) => setData('password', e.target.value)}
                                 required
@@ -242,6 +275,8 @@ export default function Register() {
                             <label className="block text-xs font-bold text-theme-text mb-1">Confirmar Contraseña</label>
                             <input
                                 type="password"
+                                minLength={8}
+                                autoComplete="new-password"
                                 value={data.password_confirmation}
                                 onChange={(e) => setData('password_confirmation', e.target.value)}
                                 required

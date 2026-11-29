@@ -1,3 +1,4 @@
+import { publicAsset } from '../publicAsset.js';
 import React, { useState, useEffect } from 'react';
 import { Link } from '@inertiajs/react';
 import { ChevronLeftIcon, ChevronRightIcon } from './Icons';
@@ -52,7 +53,7 @@ export default function ComunicadosCarousel({ comunicados = [] }) {
 
     const renderSlideImage = (slide) => (
         <img
-            src={slide.imagen_url}
+            src={publicAsset(slide.imagen_url)}
             alt={slide.titulo || 'Comunicado Oficial FICCT'}
             className="w-full h-full object-cover object-center transform transition-transform duration-700 ease-out group-hover:scale-[1.02]"
         />

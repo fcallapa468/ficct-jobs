@@ -7,9 +7,13 @@ use Illuminate\Database\Eloquent\Model;
 
 class Factura extends Model
 {
+    use HasNamedPrimaryKey;
+
     use HasFactory;
 
     protected $table = 'facturas';
+
+    protected $primaryKey = 'id_facturas';
     const UPDATED_AT = null;
 
     protected $fillable = [
