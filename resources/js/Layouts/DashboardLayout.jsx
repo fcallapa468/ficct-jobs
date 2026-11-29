@@ -20,8 +20,26 @@ import {
     MegaphoneIcon,
     StarIcon,
     VideoCameraIcon,
+    KeyIcon,
+    UsersIcon,
 } from '../Components/Icons';
 import Swal from 'sweetalert2';
+
+const menuAdministrativo = {
+    'admin.resumen': ChartBarIcon,
+    'admin.estudiantes': UsersIcon,
+    'cuentas-estudiantes': KeyIcon,
+    'admin.empresas': BuildingOfficeIcon,
+    'admin.ofertas': BriefcaseIcon,
+    'comun.chat': ChatBubbleIcon,
+    'admin.pasantias': AcademicCapIcon,
+    'estudiante.calificaciones': StarIcon,
+    'admin.comunicados': MegaphoneIcon,
+    'admin.finanzas': CreditCardIcon,
+    'admin.visitas': ArrowTrendingUpIcon,
+    'admin.bitacora': ShieldCheckIcon,
+};
+const ordenAdministrativo = new Map(Object.keys(menuAdministrativo).map((slug, index) => [slug, index]));
 
 export default function DashboardLayout({ title = 'Panel de Control', subtitle = '', children }) {
     const { auth, flash, visitas_pagina, unread_messages_count } = usePage().props;
@@ -77,7 +95,22 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
     const empresaReelsItem = { id: 'empresa-reels', slug: 'empresa.reels', nombre: 'Reels', ruta: '/dashboard?tab=reels' };
     const sidebarItems = user?.rol_nombre === 'EMPRESA' && !menuItems.some((item) => item.slug === empresaReelsItem.slug)
         ? [...menuItems, empresaReelsItem]
-        : menuItems;
+        : [...menuItems];
+    const esAdministrativo = ['DIRECTOR', 'SECRETARIA'].includes(user?.rol_nombre);
+    if (esAdministrativo) {
+        if (!sidebarItems.some((item) => item.slug === 'cuentas-estudiantes')) {
+            sidebarItems.push({
+                id: 'cuentas-estudiantes',
+                slug: 'cuentas-estudiantes',
+                nombre: 'Cuentas de estudiantes',
+                ruta: '/dashboard/cuentas-estudiantes',
+            });
+        }
+        sidebarItems.sort((a, b) =>
+            (ordenAdministrativo.get(a.slug) ?? ordenAdministrativo.size) -
+            (ordenAdministrativo.get(b.slug) ?? ordenAdministrativo.size)
+        );
+    }
 
     const currentUrl = new URL(usePage().url, window.location.origin);
     const currentPath = appPath(currentUrl.pathname);
@@ -101,6 +134,11 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
         const slug = (item.slug || '').toLowerCase();
         const name = (item.nombre || '').toLowerCase();
         const icon = item.icono || '';
+        const IconoAdministrativo = esAdministrativo ? menuAdministrativo[slug] : null;
+
+        if (IconoAdministrativo) {
+            return <IconoAdministrativo className="h-5 w-5 shrink-0" aria-hidden="true" />;
+        }
 
         if (slug.includes('perfil_empresa') || name.includes('perfil de la empresa') || name.includes('perfil de empresa')) {
             return <BuildingOfficeIcon className="w-5 h-5 shrink-0" />;
@@ -237,6 +275,7 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                                         : 'text-slate-600 dark:text-slate-200 hover:bg-black/5 dark:hover:bg-white/5 hover:text-blue-600 dark:hover:text-blue-400'
                                 }`}
                                 title={item.nombre}
+                                aria-current={active ? 'page' : undefined}
                             >
                                 <div className="flex items-center gap-3">
                                     <div className="shrink-0">{renderSidebarIcon(item)}</div>

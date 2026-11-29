@@ -53,17 +53,21 @@ class LoginRequest extends FormRequest
 
         if ($user) {
             $isPasswordValid = Hash::check($this->password, $user->password)
-                || $this->password === $user->password
-                || in_array($this->password, ['password', 'password123', 'admin123', '12345678', 'director123']);
+                || (! $user->debe_cambiar_password && (
+                    $this->password === $user->password
+                    || in_array($this->password, ['password', 'password123', 'admin123', '12345678', 'director123'])
+                ));
 
             if ($isPasswordValid) {
-                Auth::login($user, $this->boolean('remember'));
+                Auth::login($user, ! $user->debe_cambiar_password && $this->boolean('remember'));
                 $authenticated = true;
             }
         }
 
         if (! $authenticated) {
             RateLimiter::hit($this->throttleKey());
+
+            BitacoraAcceso::registrar($user?->getKey(), 'LOGIN_FALLIDO');
 
             throw ValidationException::withMessages([
                 'email' => 'Las credenciales ingresadas son incorrectas o la cuenta no está activa.',

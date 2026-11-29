@@ -1,4 +1,5 @@
-﻿import React from 'react';
+import React from 'react';
+import { publicAsset } from '../../publicAsset.js';
 import { Head, Link, useForm } from '@inertiajs/react';
 import AudienceSwitcher from '@/Components/AudienceSwitcher';
 
@@ -23,10 +24,12 @@ export default function ForgotPassword({ status }) {
 
             <div className="w-full sm:max-w-md bg-theme-card border border-theme-border rounded-3xl p-8 shadow-xl">
                 <div className="text-center mb-6">
-                    <Link href={route('home')} className="inline-flex items-center gap-2 mb-3">
-                        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-blue-700 to-indigo-600 text-white flex items-center justify-center font-black text-xl shadow-md">
-                            💼
-                        </div>
+                    <Link href={route('home')} className="inline-flex items-center gap-2 mb-3 group">
+                        <img
+                            src={publicAsset('/images/logo/ficct.png')}
+                            alt="Escudo FICCT UAGRM"
+                            className="w-16 h-16 object-contain group-hover:scale-105 transition-transform drop-shadow-md mx-auto"
+                        />
                     </Link>
                     <h2 className="text-2xl font-black text-theme-text">Recuperar Contraseña</h2>
                     <p className="text-xs text-theme-text/60 mt-1">

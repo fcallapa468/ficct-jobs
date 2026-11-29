@@ -53,6 +53,9 @@ Route::middleware('auth')->group(function () {
     Route::post('confirm-password', [ConfirmablePasswordController::class, 'store']);
 
     Route::put('password', [PasswordController::class, 'update'])->name('password.update');
+    Route::get('cambiar-contrasena-temporal', [PasswordController::class, 'editTemporary'])->name('password.temporary.edit');
+    Route::put('cambiar-contrasena-temporal', [PasswordController::class, 'updateTemporary'])
+        ->middleware('throttle:8,1')->name('password.temporary.update');
 
     Route::post('logout', [AuthenticatedSessionController::class, 'destroy'])
         ->name('logout');

@@ -18,11 +18,6 @@ export default function Login({ canResetPassword = false, status = null }) {
         });
     };
 
-    const fillDemoAccount = (email, pass = 'password123') => {
-        setData('email', email);
-        setData('password', pass);
-    };
-
     return (
         <div className="min-h-screen flex items-center justify-center bg-theme-bg py-12 px-4 sm:px-6 lg:px-8 transition-colors duration-300">
             <Head title="Iniciar Sesión - FICCT-JOBS" />
@@ -137,50 +132,6 @@ export default function Login({ canResetPassword = false, status = null }) {
                         {processing ? 'Ingresando...' : 'Iniciar Sesión'}
                     </button>
                 </form>
-
-                {/* Cuentas de demostración de acceso rápido */}
-                <div className="p-3.5 rounded-2xl bg-theme-bg border border-theme-border text-[11px] space-y-2">
-                    <div className="flex items-center justify-between">
-                        <span className="font-extrabold text-theme-text block">
-                            Cuentas Demo (Contraseña: <code className="bg-blue-100 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300 px-1 py-0.5 rounded font-mono">password123</code>):
-                        </span>
-                        <span className="text-[10px] text-theme-text/50">Clic para autocompletar</span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-2">
-                        <button
-                            type="button"
-                            onClick={() => fillDemoAccount('director@ficct.uagrm.edu.bo', 'password123')}
-                            className="p-2 rounded-xl bg-blue-500/10 hover:bg-blue-500/20 border border-blue-500/30 text-blue-700 dark:text-blue-300 font-bold text-left transition-all cursor-pointer flex flex-col group"
-                        >
-                            <span className="text-xs group-hover:underline">👔 Director</span>
-                            <span className="text-[10px] font-mono opacity-80 truncate">director@ficct.uagrm.edu.bo</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => fillDemoAccount('secretaria@ficct.uagrm.edu.bo', 'password123')}
-                            className="p-2 rounded-xl bg-purple-500/10 hover:bg-purple-500/20 border border-purple-500/30 text-purple-700 dark:text-purple-300 font-bold text-left transition-all cursor-pointer flex flex-col group"
-                        >
-                            <span className="text-xs group-hover:underline">📋 Secretaría</span>
-                            <span className="text-[10px] font-mono opacity-80 truncate">secretaria@ficct.uagrm.edu.bo</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => fillDemoAccount('rrhh@tigo.com.bo', 'password123')}
-                            className="p-2 rounded-xl bg-amber-500/10 hover:bg-amber-500/20 border border-amber-500/30 text-amber-700 dark:text-amber-300 font-bold text-left transition-all cursor-pointer flex flex-col group"
-                        >
-                            <span className="text-xs group-hover:underline">🏢 Empresa (Tigo)</span>
-                            <span className="text-[10px] font-mono opacity-80 truncate">rrhh@tigo.com.bo</span>
-                        </button>
-                        <button
-                            type="button"
-                            onClick={() => fillDemoAccount('estudiante@gmail.com', 'password123')}
-                            className="p-2 rounded-xl bg-emerald-500/10 hover:bg-emerald-500/20 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-left transition-all cursor-pointer flex flex-col group"
-                        >
-                            <span className="text-xs group-hover:underline">🎓 Estudiante (Mateo)</span>
-                            <span className="text-[10px] font-mono opacity-80 truncate">estudiante@gmail.com</span>
-                        </button>
-                    </div>
-                </div>
 
                 <div className="text-center pt-2 border-t border-theme-border">
                     <p className="text-xs text-theme-text/70">

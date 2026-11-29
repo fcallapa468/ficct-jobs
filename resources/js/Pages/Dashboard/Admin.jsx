@@ -1,7 +1,7 @@
 import CarreraOptions from '../../Components/CarreraOptions.jsx';
 import { appPath } from '../../appPath.js';
 import { publicAsset } from '../../publicAsset.js';
-﻿import React, { useState, useEffect, useRef, useMemo } from 'react';
+﻿import React, { useState, useEffect, useMemo } from 'react';
 import { Head, Link, router, usePage } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
@@ -37,10 +37,8 @@ import {
     EyeIcon,
     StarIcon,
 } from '../../Components/Icons';
-import { Chart, registerables } from 'chart.js';
+import EmploymentReports from '../../Components/EmploymentReports';
 import Swal from 'sweetalert2';
-
-Chart.register(...registerables);
 
 // Formateador de fecha seguro a formato DD/MM/AA (ej: 09/12/26)
 const formatFecha = (dateStr, fallback = '-') => {
@@ -80,8 +78,7 @@ export default function Admin({
     visitasPaginas = [],
     metricasEmpleos = [],
     metricasEstudiantes = [],
-    graficoAreas = [],
-    graficoPostulaciones = [],
+    reportesEmpleabilidad,
     ofertasRecientes = [],
     pasantias = [],
     metricasPasantias = {},
@@ -189,12 +186,11 @@ export default function Admin({
                 setFiltroEmpresas('PENDIENTES');
             }
 
-            // Si la URL solicita abrir la ficha de un estudiante (desde notificaciones)
+            // Los avisos de pasantías abren la ficha de seguimiento por RU.
             const ruParam = urlParams.get('ru');
-            const estIdParam = urlParams.get('estudiante_id');
-            if (ruParam || estIdParam) {
+            if (ruParam) {
                 const found = (estudiantesSeguimiento || []).find(
-                    (e) => String(e.registro_universitario) === String(ruParam) || String(e.id) === String(estIdParam)
+                    (e) => String(e.registro_universitario) === ruParam
                 );
                 if (found) setSelectedEstudianteFicha(found);
             }
@@ -711,66 +707,6 @@ export default function Admin({
         });
     }, [pasantias, searchPasantia]);
 
-    const barChartRef = useRef(null);
-    const doughnutChartRef = useRef(null);
-    const barInstance = useRef(null);
-    const doughnutInstance = useRef(null);
-
-    // Renderizar Gráficos Chart.js
-    useEffect(() => {
-        if (activeTab === 'resumen' || activeTab === 'todos') {
-            // 1. Gráfico de Barras: Ofertas por Área
-            if (barChartRef.current) {
-                if (barInstance.current) barInstance.current.destroy();
-                barInstance.current = new Chart(barChartRef.current, {
-                    type: 'bar',
-                    data: {
-                        labels: graficoAreas.map((g) => g.area),
-                        datasets: [
-                            {
-                                label: 'Vacantes Publicadas',
-                                backgroundColor: '#3b82f6',
-                                borderRadius: 8,
-                                data: graficoAreas.map((g) => g.count),
-                            },
-                        ],
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                        plugins: { legend: { display: false } },
-                    },
-                });
-            }
-
-            // 2. Gráfico Dona: Postulaciones por Estado
-            if (doughnutChartRef.current) {
-                if (doughnutInstance.current) doughnutInstance.current.destroy();
-                doughnutInstance.current = new Chart(doughnutChartRef.current, {
-                    type: 'doughnut',
-                    data: {
-                        labels: graficoPostulaciones.map((g) => g.estado),
-                        datasets: [
-                            {
-                                backgroundColor: ['#3b82f6', '#8b5cf6', '#f59e0b', '#10b981', '#ef4444'],
-                                data: graficoPostulaciones.map((g) => parseInt(g.total)),
-                            },
-                        ],
-                    },
-                    options: {
-                        responsive: true,
-                        maintainAspectRatio: false,
-                    },
-                });
-            }
-        }
-
-        return () => {
-            if (barInstance.current) barInstance.current.destroy();
-            if (doughnutInstance.current) doughnutInstance.current.destroy();
-        };
-    }, [activeTab, graficoAreas, graficoPostulaciones]);
-
     // Filtrar Bitácora reactivamente
     const filteredBitacoras = useMemo(() => {
         let list = bitacoras || [];
@@ -833,7 +769,7 @@ export default function Admin({
                                     <BriefcaseIcon className="w-5 h-5 text-indigo-500" />
                                 </div>
                                 <p className="text-3xl font-black text-indigo-600 dark:text-indigo-400 mt-2">{metricas?.total_ofertas || 0}</p>
-                                <span className="text-[11px] text-theme-text/50 block mt-1">Ofertas publicadas activas</span>
+                                <span className="text-[11px] text-theme-text/50 block mt-1">Ofertas cargadas en la plataforma</span>
                             </div>
 
                             <div className="p-5 rounded-3xl bg-theme-card border border-theme-border shadow-sm group hover:border-amber-500/50 transition-all">
@@ -855,38 +791,7 @@ export default function Admin({
                             </div>
                         </div>
 
-                        {/* GRÁFICOS ANALÍTICOS (CHART.JS) */}
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                            <div className="p-6 rounded-3xl bg-theme-card border border-theme-border shadow-sm space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h3 className="text-base font-extrabold text-theme-text">Demanda Laboral por Área</h3>
-                                        <p className="text-xs text-theme-text/60">Distribución de vacantes según especialidad técnica</p>
-                                    </div>
-                                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/40">
-                                        Especialidades
-                                    </span>
-                                </div>
-                                <div className="h-64 relative">
-                                    <canvas ref={barChartRef} />
-                                </div>
-                            </div>
-
-                            <div className="p-6 rounded-3xl bg-theme-card border border-theme-border shadow-sm space-y-4">
-                                <div className="flex items-center justify-between">
-                                    <div>
-                                        <h3 className="text-base font-extrabold text-theme-text">Embudo de Postulaciones</h3>
-                                        <p className="text-xs text-theme-text/60">Etapas del proceso de selección de candidatos</p>
-                                    </div>
-                                    <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/40">
-                                        Estados
-                                    </span>
-                                </div>
-                                <div className="h-64 relative">
-                                    <canvas ref={doughnutChartRef} />
-                                </div>
-                            </div>
-                        </div>
+                        <EmploymentReports report={reportesEmpleabilidad} tab={activeTab} />
                     </div>
                 )}{/* ==================================================== */}
                 {/* SECCIÓN 2: AUDITORÍA Y BITÁCORA (TAB: bitacora) */}
@@ -1000,6 +905,9 @@ export default function Admin({
                                                     )}
                                                     <span>{b.accion}</span>
                                                 </span>
+                                                {b.accion === 'RESTABLECER_PASSWORD_ESTUDIANTE' && (
+                                                    <p className="mt-1 text-[10px] text-theme-text/70">{b.detalles}</p>
+                                                )}
                                             </td>
                                             <td className="py-2.5 px-3 font-mono text-xs whitespace-nowrap">
                                                 <span className="px-2 py-0.5 rounded-md bg-theme-bg border border-theme-border text-theme-text font-bold">

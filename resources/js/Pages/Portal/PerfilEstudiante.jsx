@@ -116,8 +116,11 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                 <div className="flex items-center gap-2 text-xs text-theme-text/60">
                     {auth?.user && (
                         <>
-                            <Link href={route('dashboard')} className="text-blue-600 dark:text-blue-400 font-bold hover:underline">
-                                ← Panel de Control
+                            <Link
+                                href={isAdmin ? route('dashboard', { tab: 'estudiantes' }) : route('dashboard')}
+                                className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
+                            >
+                                {isAdmin ? '← Volver a Seguimiento' : '← Panel de Control'}
                             </Link>
                             <span>/</span>
                         </>
@@ -235,7 +238,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
 
                 {/* FILTRO INSTITUCIONAL: REVISIÓN Y VISTO BUENO DE CV (DIRECCIÓN / SECRETARÍA) */}
                 {isAdmin && (
-                    <div className="bg-theme-card border-2 border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
+                    <div id="revision-cv" className="scroll-mt-24 bg-theme-card border-2 border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-theme-border/60">
                             <div className="flex items-center gap-3">
                                 <div className="w-10 h-10 rounded-2xl bg-blue-100 dark:bg-blue-950/60 text-blue-600 dark:text-blue-400 flex items-center justify-center text-lg shrink-0">

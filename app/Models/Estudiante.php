@@ -58,6 +58,11 @@ class Estudiante extends Model
         return $this->cv_estado === 'PENDIENTE';
     }
 
+    public function tieneCvAprobado(): bool
+    {
+        return $this->cv_estado === 'APROBADO' && filled($this->cv_url);
+    }
+
     public function user()
     {
         return $this->belongsTo(User::class, 'user_id');

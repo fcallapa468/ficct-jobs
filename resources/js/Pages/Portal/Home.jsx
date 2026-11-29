@@ -18,7 +18,7 @@ import {
     WrenchScrewdriverIcon,
     FolderIcon,
     CheckBadgeIcon,
-    SparklesIcon,
+    ChatBubbleIcon,
     ArrowRightIcon,
 } from '../../Components/Icons';
 
@@ -322,87 +322,55 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                     </div>
                 </section>
 
-                {/* ========================================================= */}
-                {/* CÓMO FUNCIONA EL PROCESO (3 PASOS CLAROS) */}
-                {/* ========================================================= */}
-                <section className="py-6 border-t border-theme-border">
-                    <div className="text-center max-w-xl mx-auto mb-8">
-                        <h2 className="text-lg sm:text-xl font-bold text-theme-text">
+                <section aria-labelledby="como-funciona" className="border-t border-theme-border pt-8">
+                    <div className="mb-5">
+                        <h2 id="como-funciona" className="text-xl font-extrabold text-theme-text sm:text-2xl">
                             ¿Cómo funciona FICCT-JOBS?
                         </h2>
-                        <p className="text-xs text-theme-text/60 mt-1">
-                            Un proceso ágil y transparente para conectar a las 4 carreras de la FICCT con oportunidades laborales
-                        </p>
+                        <p className="mt-1 text-sm text-theme-text/75">Del registro a la entrevista, en tres pasos.</p>
                     </div>
 
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                        <div className="bg-theme-card/60 border border-theme-border p-5 rounded-2xl text-center">
-                            <span className="inline-block px-2.5 py-1 rounded-full bg-blue-100 text-blue-700 dark:bg-blue-900/50 dark:text-blue-300 font-black text-xs mb-3">
-                                PASO 01
-                            </span>
-                            <h4 className="font-bold text-sm text-theme-text mb-1">Crea tu Perfil o Publica</h4>
-                            <p className="text-xs text-theme-text/70">
-                                Los estudiantes se registran con su RU y carrera; las empresas publican vacantes con requisitos claros.
-                            </p>
-                        </div>
-
-                        <div className="bg-theme-card/60 border border-theme-border p-5 rounded-2xl text-center">
-                            <span className="inline-block px-2.5 py-1 rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-900/50 dark:text-indigo-300 font-black text-xs mb-3">
-                                PASO 02
-                            </span>
-                            <h4 className="font-bold text-sm text-theme-text mb-1">Postulación & Match</h4>
-                            <p className="text-xs text-theme-text/70">
-                                Filtra por tecnologías, salarios y modalidad (remoto/híbrido) para enviar tu postulación de forma directa.
-                            </p>
-                        </div>
-
-                        <div className="bg-theme-card/60 border border-theme-border p-5 rounded-2xl text-center">
-                            <span className="inline-block px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300 font-black text-xs mb-3">
-                                PASO 03
-                            </span>
-                            <h4 className="font-bold text-sm text-theme-text mb-1">Entrevista & Contratación</h4>
-                            <p className="text-xs text-theme-text/70">
-                                Coordina entrevistas virtuales vía Google Meet por el chat institucional y recibe tu confirmación laboral.
-                            </p>
-                        </div>
-                    </div>
+                    <ol className="grid gap-4 md:grid-cols-3">
+                        {[
+                            { icon: AcademicCapIcon, titulo: 'Crea tu perfil y sube tu CV', texto: 'Regístrate con tu RU y carrera. Sube tu currículum en PDF para que Dirección o Secretaría lo revise.' },
+                            { icon: BriefcaseIcon, titulo: 'Explora ofertas y postula', texto: 'Busca vacantes y pasantías por área o modalidad. Con tu CV aprobado, puedes enviar tu postulación.' },
+                            { icon: ChatBubbleIcon, titulo: 'Sigue tu postulación', texto: 'Consulta el estado desde tu panel. Si la empresa te contacta, coordina la entrevista por el chat.' },
+                        ].map(({ icon: Icon, titulo, texto }) => (
+                            <li key={titulo} className="rounded-2xl border border-theme-border bg-theme-card p-5 shadow-sm sm:p-6">
+                                <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-xl bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300">
+                                    <Icon aria-hidden="true" className="h-5 w-5" />
+                                </div>
+                                <h3 className="font-bold text-theme-text">{titulo}</h3>
+                                <p className="mt-1.5 text-sm leading-relaxed text-theme-text/75">{texto}</p>
+                            </li>
+                        ))}
+                    </ol>
                 </section>
 
-                {/* ========================================================= */}
-                {/* BANNER FINAL DE ACCIÓN (SUSTITUYE AL ANTIGUO CONTADOR DÉBIL) */}
-                {/* ========================================================= */}
-                <section className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-slate-900 via-blue-950 to-indigo-950 text-white p-8 sm:p-12 shadow-xl border border-slate-800">
-                    <div className="relative z-10 max-w-3xl mx-auto text-center">
-                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-white/10 text-teal-300 text-xs font-semibold mb-4">
-                            <SparklesIcon className="w-3.5 h-3.5" />
-                            <span>Comienza hoy mismo</span>
-                        </div>
-
-                        <h3 className="text-2xl sm:text-3xl font-black tracking-tight mb-3">
-                            ¿Listo para dar el siguiente paso en tu futuro profesional?
-                        </h3>
-
-                        <p className="text-xs sm:text-sm text-slate-300 mb-8 max-w-xl mx-auto leading-relaxed">
-                            Únete a la comunidad de talento tecnológico más activa de Santa Cruz. Registro 100% gratuito para estudiantes y proceso de validación ágil para empresas.
+                <section aria-labelledby="explorar-o-publicar" className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-blue-200 bg-blue-50 p-6 dark:border-blue-900 dark:bg-blue-950/40 sm:p-8">
+                    <div className="max-w-lg">
+                        <h2 id="explorar-o-publicar" className="text-xl font-extrabold text-theme-text sm:text-2xl">
+                            Encuentra o publica una oportunidad
+                        </h2>
+                        <p className="mt-2 text-sm leading-relaxed text-theme-text/75">
+                            Explora vacantes y pasantías de la FICCT. Si representas a una empresa, consulta cómo registrar tu organización y publicar una oferta.
                         </p>
-
-                        <div className="flex flex-wrap items-center justify-center gap-3">
-                            <Link
-                                href={route('ofertas')}
-                                className="px-6 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 font-bold text-xs sm:text-sm text-white transition-all shadow-md flex items-center gap-2"
-                            >
-                                <BriefcaseIcon className="w-4 h-4" />
-                                <span>Explorar todas las vacantes</span>
-                            </Link>
-
-                            <Link
-                                href={route('empresas.bienvenida')}
-                                className="px-6 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 text-white border border-white/20 font-semibold text-xs sm:text-sm transition-all flex items-center gap-2"
-                            >
-                                <BuildingOfficeIcon className="w-4 h-4 text-slate-300" />
-                                <span>Portal para Empresas</span>
-                            </Link>
-                        </div>
+                    </div>
+                    <div className="flex flex-wrap gap-3">
+                        <Link
+                            href={route('ofertas')}
+                            className="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-blue-700"
+                        >
+                            <BriefcaseIcon aria-hidden="true" className="h-4 w-4" />
+                            Explorar vacantes
+                        </Link>
+                        <Link
+                            href={route('empresas.bienvenida')}
+                            className="inline-flex items-center gap-2 rounded-xl border border-theme-border bg-theme-card px-5 py-3 text-sm font-bold text-theme-text transition-colors hover:border-blue-500"
+                        >
+                            <BuildingOfficeIcon aria-hidden="true" className="h-4 w-4" />
+                            Portal para Empresas
+                        </Link>
                     </div>
                 </section>
             </div>

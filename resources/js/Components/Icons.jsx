@@ -450,7 +450,7 @@ export function ChevronRightIcon({ className = "w-5 h-5", ...props }) {
 export function MegaphoneIcon({ className = "w-5 h-5", ...props }) {
     return (
         <svg className={className} fill="none" viewBox="0 0 24 24" strokeWidth="1.75" stroke="currentColor" {...props}>
-            <path strokeLinecap="round" strokeLinejoin="round" d="M10.34 15.84c-.688-.06-1.386-.09-2.09-.09H7.5a4.5 4.5 0 110-9h.75c.704 0 1.402-.03 2.09-.09m0 9.18c.253.962.584 1.892.985 2.783.247.55.06 1.21-.463 1.511l-.657.38c-.551.318-1.26.117-1.527-.455a26.242 26.242 0 01-1.637-4.219m3.299 0c.932-.08 1.873-.134 2.825-.16m-2.825 0c-.066-.75-.1-1.511-.1-2.28 0-.769.034-1.53.1-2.28m0 0a28.028 28.028 0 012.825-.16m-2.825 0c.688-.06 1.386-.09 2.09-.09H15a3 3 0 013 3v.5a3 3 0 01-3 3h-2.16m-2.5 0c.688.06 1.386.09 2.09.09H15" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M17 5 9 9H5a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h4l8 4V5ZM6 15l1.5 5h3L9 15m12-6 1-1m-1 4h2m-2 3 1 1" />
         </svg>
     );
 }

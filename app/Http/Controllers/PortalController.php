@@ -17,6 +17,7 @@ use App\Models\BitacoraAcceso;
 use App\Models\Comunicado;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Validation\ValidationException;
 
 class PortalController extends Controller
 {
@@ -211,6 +212,7 @@ class PortalController extends Controller
         }
 
         $yaPostulado = false;
+        $puedePostular = false;
         $postulacionActual = null;
         $postulantesVacante = [];
         $esFavorito = false;
@@ -234,6 +236,7 @@ class PortalController extends Controller
             if ($user->isEstudiante()) {
                 $estudiante = $user->estudiante;
                 if ($estudiante) {
+                    $puedePostular = $estudiante->tieneCvAprobado();
                     $postulacionActual = Postulacion::where('estudiante_id', $estudiante->id)
                         ->where('oferta_id', $oferta->id)
                         ->first();
@@ -263,6 +266,7 @@ class PortalController extends Controller
         return Inertia::render('Portal/DetalleOferta', [
             'oferta' => $oferta,
             'yaPostulado' => $yaPostulado,
+            'puedePostular' => $puedePostular,
             'postulacionActual' => $postulacionActual,
             'postulantesVacante' => $postulantesVacante,
             'esFavorito' => $esFavorito,
@@ -404,54 +408,45 @@ class PortalController extends Controller
             return back()->with('error', 'Solo los estudiantes registrados pueden postular a ofertas laborales.');
         }
 
-        $estudiante = $user->estudiante;
-        if (!$estudiante) {
-            return back()->with('error', 'Debes completar tu perfil de estudiante antes de postular.');
-        }
-
         $oferta = Oferta::findOrFail($id);
-
-        // Verificar si ya postuló
-        $existe = Postulacion::where('estudiante_id', $estudiante->id)
-            ->where('oferta_id', $oferta->id)
-            ->exists();
-
-        if ($existe) {
-            return back()->with('warning', 'Ya te has postulado a esta vacante anteriormente.');
-        }
 
         $validated = $request->validate([
             'mensaje_presentacion' => ['nullable', 'string', 'max:1000'],
-            'cv_adjunto_url' => ['nullable', 'url', 'max:255'],
-        ], [
-            'cv_adjunto_url.url' => 'El enlace del CV debe ser una URL válida (Google Drive, LinkedIn o enlace web).',
         ]);
 
-        $cvUrlToSave = $validated['cv_adjunto_url'] ?? $estudiante->cv_url;
-        if ($cvUrlToSave && (str_contains($cvUrlToSave, '/dashboard') || str_contains($cvUrlToSave, 'tab='))) {
-            $cvUrlToSave = $estudiante->cv_url;
-        }
+        return DB::transaction(function () use ($user, $oferta, $validated) {
+            $estudiante = $user->estudiante()->lockForUpdate()->first();
 
-        $postulacion = Postulacion::create([
-            'estudiante_id' => $estudiante->id,
-            'oferta_id' => $oferta->id,
-            'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
-            'cv_adjunto_url' => $cvUrlToSave,
-            'estado' => 'POSTULADO',
-            'fecha_postulacion' => now(),
-        ]);
+            if (!$estudiante?->tieneCvAprobado()) {
+                throw ValidationException::withMessages([
+                    'cv' => 'Necesitas un CV aprobado por Dirección o Secretaría para postular.',
+                ]);
+            }
 
-        // Registrar primera etapa en seguimiento
-        Seguimiento::create([
-            'postulacion_id' => $postulacion->id,
-            'etapa' => 'REVISION_CV',
-            'evaluador' => 'Sistema Automático',
-            'observaciones' => 'Postulación recibida y registrada en el sistema.',
-        ]);
+            if (Postulacion::where('estudiante_id', $estudiante->id)->where('oferta_id', $oferta->id)->exists()) {
+                return back()->with('warning', 'Ya te has postulado a esta vacante anteriormente.');
+            }
 
-        BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Postulación a oferta #{$oferta->id} - {$oferta->titulo}");
+            $postulacion = Postulacion::create([
+                'estudiante_id' => $estudiante->id,
+                'oferta_id' => $oferta->id,
+                'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
+                'cv_adjunto_url' => $estudiante->cv_url,
+                'estado' => 'POSTULADO',
+                'fecha_postulacion' => now(),
+            ]);
 
-        return back()->with('success', '¡Postulación registrada exitosamente! Tu postulación y CV ingresan a revisión institucional de Secretaría y Dirección de Carrera para otorgar el Visto Bueno Oficial.');
+            Seguimiento::create([
+                'postulacion_id' => $postulacion->id,
+                'etapa' => 'REVISION_CV',
+                'evaluador' => 'Sistema Automático',
+                'observaciones' => 'Postulación recibida con el CV aprobado.',
+            ]);
+
+            BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Postulación a oferta #{$oferta->id} - {$oferta->titulo}");
+
+            return back()->with('success', '¡Postulación registrada con tu CV aprobado!');
+        });
     }
 
     /**

@@ -79,18 +79,6 @@ class DashboardController extends Controller
         // Métricas de visitas por página
         $visitasPaginas = ContadorVisitaWeb::orderBy('visitas', 'desc')->get();
 
-        // Datos para Gráficos Chart.js
-        $ofertasPorArea = AreaLaboral::withCount('ofertas')->get()->map(function ($area) {
-            return [
-                'area' => $area->nombre,
-                'count' => $area->ofertas_count,
-            ];
-        });
-
-        $postulacionesPorEstado = Postulacion::select('estado', DB::raw('count(*) as total'))
-            ->groupBy('estado')
-            ->get();
-
         // Ofertas recientes con empresa
         $ofertasRecientes = Oferta::with(['empresa', 'area'])->orderBy('created_at', 'desc')->limit(15)->get();
 
@@ -374,8 +362,7 @@ class DashboardController extends Controller
             'visitasPaginas' => $visitasPaginas,
             'metricasEmpleos' => $metricasEmpleos,
             'metricasEstudiantes' => $metricasEstudiantes,
-            'graficoAreas' => $ofertasPorArea,
-            'graficoPostulaciones' => $postulacionesPorEstado,
+            'reportesEmpleabilidad' => fn () => $this->reportesEmpleabilidad($request),
             'ofertasRecientes' => $ofertasRecientes,
             'pasantias' => $pasantias,
             'metricasPasantias' => [
@@ -402,6 +389,53 @@ class DashboardController extends Controller
             'isSecretaria' => $user->isSecretaria(),
             'initialTab' => $request->query('tab', 'resumen'),
         ]);
+    }
+
+    private function reportesEmpleabilidad(Request $request): array
+    {
+        $dias = $request->integer('periodo');
+        $dias = in_array($dias, [30, 90, 365], true) ? $dias : 0;
+        $hoy = today();
+        $inicio = $dias ? $hoy->copy()->subDays($dias - 1)->toDateString() : null;
+        $fin = $hoy->toDateString();
+
+        $postulaciones = Postulacion::query()
+            ->when($inicio, fn ($query) => $query->whereBetween('fecha_postulacion', [$inicio, $fin]));
+
+        $entrevistas = (clone $postulaciones)->where(fn ($query) => $query
+            ->where('estado', 'ENTREVISTA')
+            ->orWhereHas('entrevistas')
+            ->orWhereHas('seguimientos', fn ($seguimientos) => $seguimientos->where('etapa', 'ENTREVISTA')));
+        $contratadas = (clone $postulaciones)->where(fn ($query) => $query
+            ->where('estado', 'CONTRATADO')
+            ->orWhereHas('seguimientos', fn ($seguimientos) => $seguimientos->where('etapa', 'CONTRATADO')));
+
+        $postulacionesPorOferta = (clone $postulaciones)
+            ->select('oferta_id')->selectRaw('COUNT(*) AS total')->groupBy('oferta_id');
+        $areas = DB::table('ofertas')
+            ->join('areas_laborales', 'areas_laborales.id_areas_laborales', '=', 'ofertas.area_id')
+            ->leftJoinSub($postulacionesPorOferta, 'demanda', 'demanda.oferta_id', '=', 'ofertas.id_ofertas')
+            ->whereIn('ofertas.estado', ['PUBLICADA', 'CERRADA'])
+            ->when($inicio, fn ($query) => $query->whereBetween('ofertas.fecha_publicacion', [$inicio, $fin]))
+            ->groupBy('areas_laborales.id_areas_laborales', 'areas_laborales.nombre')
+            ->select('areas_laborales.nombre AS area')
+            ->selectRaw('COUNT(*) AS ofertas, SUM(ofertas.vacantes) AS cupos, COALESCE(SUM(demanda.total), 0) AS postulaciones')
+            ->orderByDesc('postulaciones')->orderBy('area')
+            ->get()
+            ->map(fn ($area) => [
+                'area' => $area->area,
+                'ofertas' => (int) $area->ofertas,
+                'cupos' => (int) $area->cupos,
+                'postulaciones' => (int) $area->postulaciones,
+            ]);
+
+        return [
+            'dias' => $dias,
+            'recibidas' => $postulaciones->count(),
+            'conEntrevista' => $entrevistas->count(),
+            'contratadas' => $contratadas->count(),
+            'areas' => $areas,
+        ];
     }
 
     /**

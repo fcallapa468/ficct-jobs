@@ -95,6 +95,8 @@ CREATE TABLE usuarios (
     google_id         VARCHAR(255),
     email_verified_at TIMESTAMP,
     remember_token    VARCHAR(100),
+    debe_cambiar_password BOOLEAN NOT NULL DEFAULT FALSE,
+    version_sesion    INTEGER      NOT NULL DEFAULT 0,
     cargo             VARCHAR(255),
     fecha_nacimiento  DATE,
     linkedin_url      VARCHAR(255),

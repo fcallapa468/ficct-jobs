@@ -80,7 +80,9 @@ Route::prefix('v1')->group(function () {
 
     // BITÁCORA DE AUDITORÍA (Requisito 4)
     Route::get('bitacora', function (Request $request) {
-        $query = BitacoraAcceso::with('user')->orderBy('fecha_hora', 'desc');
+        $query = BitacoraAcceso::with('user')
+            ->where('accion', '!=', 'RESTABLECER_PASSWORD_ESTUDIANTE')
+            ->orderBy('fecha_hora', 'desc');
 
         if ($request->filled('q')) {
             $q = $request->q;

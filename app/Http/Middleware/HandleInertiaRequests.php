@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use Illuminate\Http\Request;
 use Inertia\Middleware;
+use App\Models\Estudiante;
 use App\Models\Mensaje;
 
 class HandleInertiaRequests extends Middleware
@@ -73,6 +74,25 @@ class HandleInertiaRequests extends Middleware
         try {
             // 1. DIRECTOR (1) Y SECRETARÍA (2)
             if ($user->rol_id === 1 || $user->rol_id === 2) {
+                $curriculumsPendientes = Estudiante::with('user:id_usuarios,name')
+                    ->where('cv_estado', 'PENDIENTE')
+                    ->whereNotNull('cv_url')
+                    ->where('cv_url', '!=', '')
+                    ->latest('updated_at')
+                    ->get(['id_estudiantes', 'user_id', 'cv_url']);
+
+                foreach ($curriculumsPendientes as $estudiante) {
+                    $notificaciones[] = [
+                        'id' => 'cv_pend_' . $estudiante->id . '_' . hash('sha256', $estudiante->cv_url),
+                        'tipo' => 'CV_PENDIENTE',
+                        'titulo' => 'CV pendiente de revisión',
+                        'mensaje' => "Revisa el currículum de {$estudiante->user?->name}.",
+                        'ruta' => route('estudiantes.perfil', $estudiante->id) . '#revision-cv',
+                        'icono' => '📄',
+                        'urgente' => true,
+                    ];
+                }
+
                 // Pasantías concluidas o vencidas que no tienen evaluación registrada
                 $pasantiasSinEval = \App\Models\Postulacion::with(['estudiante.user', 'oferta.empresa'])
                     ->where('estado', 'CONTRATADO')
@@ -178,6 +198,28 @@ class HandleInertiaRequests extends Middleware
             if ($user->rol_id === 3) {
                 $estudiante = $user->estudiante;
                 if ($estudiante) {
+                    if ($estudiante->cv_estado === 'OBSERVADO') {
+                        $notificaciones[] = [
+                            'id' => 'cv_obs_' . $estudiante->id . '_' . $estudiante->cv_validado_at,
+                            'tipo' => 'CV_OBSERVADO',
+                            'titulo' => 'Tu CV tiene observaciones de Dirección',
+                            'mensaje' => 'Revisa la observación en Mi Perfil y sube una versión corregida de tu CV.',
+                            'ruta' => route('dashboard', ['tab' => 'perfil']),
+                            'icono' => '⚠️',
+                            'urgente' => true,
+                        ];
+                    } elseif ($estudiante->tieneCvAprobado()) {
+                        $notificaciones[] = [
+                            'id' => 'cv_apr_' . $estudiante->id . '_' . $estudiante->cv_validado_at,
+                            'tipo' => 'CV_APROBADO',
+                            'titulo' => 'Tu CV fue aprobado',
+                            'mensaje' => 'Ya puedes usar tu currículum aprobado para postular a las ofertas.',
+                            'ruta' => route('dashboard', ['tab' => 'perfil']),
+                            'icono' => '✅',
+                            'urgente' => false,
+                        ];
+                    }
+
                     $pasantiaEval = \App\Models\Postulacion::with(['oferta.empresa'])
                         ->where('estudiante_id', $estudiante->id)
                         ->where('estado', 'CONTRATADO')

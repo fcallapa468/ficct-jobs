@@ -12,6 +12,10 @@ class LogSuccessfulLogin
      */
     public function handle(Login $event): void
     {
+        if ($event->guard === 'web' && request()->hasSession()) {
+            request()->session()->put('version_sesion', (int) $event->user->version_sesion);
+        }
+
         BitacoraAcceso::registrar(
             $event->user->id,
             'LOGIN_EXITOSO',

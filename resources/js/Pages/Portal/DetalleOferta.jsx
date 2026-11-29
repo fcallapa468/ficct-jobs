@@ -59,6 +59,7 @@ const tiempoTranscurrido = (dateStr) => {
 export default function DetalleOferta({
     oferta = {},
     yaPostulado = false,
+    puedePostular = false,
     postulacionActual = null,
     postulantesVacante = [],
     esFavorito: initialFavorito = false,
@@ -85,7 +86,6 @@ export default function DetalleOferta({
 
     const { data, setData, post, processing, errors } = useForm({
         mensaje_presentacion: '',
-        cv_adjunto_url: auth?.user?.estudiante?.cv_url || '',
     });
 
     const submitPostulacion = (e) => {
@@ -244,7 +244,7 @@ export default function DetalleOferta({
                                     <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
                                     <span>Ya te postulaste</span>
                                 </div>
-                            ) : auth?.user ? (
+                            ) : isEstudiante && puedePostular ? (
                                 <button
                                     type="button"
                                     onClick={() => setShowModal(true)}
@@ -252,14 +252,21 @@ export default function DetalleOferta({
                                 >
                                     Aplicar al empleo
                                 </button>
-                            ) : (
+                            ) : isEstudiante ? (
+                                <Link
+                                    href={route('dashboard', { tab: 'perfil' })}
+                                    className="rounded-xl border border-amber-500/30 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
+                                >
+                                    Revisa tu CV para poder postular
+                                </Link>
+                            ) : !user ? (
                                 <Link
                                     href={route('login')}
                                     className="px-6 py-3 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-extrabold text-xs sm:text-sm shadow-md hover:shadow-lg transition-all whitespace-nowrap"
                                 >
                                     Aplicar al empleo
                                 </Link>
-                            )}
+                            ) : null}
 
                             {/* BOTÓN DE GUARDAR EN FAVORITOS (BOOKMARK) */}
                             <button
@@ -733,18 +740,8 @@ export default function DetalleOferta({
                                 />
                             </div>
 
-                            <div>
-                                <label className="block text-xs font-bold text-theme-text mb-1">
-                                    Enlace a tu Currículum Vitae (PDF o Drive)
-                                </label>
-                                <input
-                                    type="url"
-                                    value={data.cv_adjunto_url}
-                                    onChange={(e) => setData('cv_adjunto_url', e.target.value)}
-                                    placeholder="https://..."
-                                    className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text px-3 py-2.5 focus:ring-2 focus:ring-blue-500 focus:outline-none"
-                                />
-                            </div>
+                            <p className="text-xs text-theme-text/70">Se adjuntará el CV aprobado de tu perfil.</p>
+                            {errors.cv && <p role="alert" className="text-xs font-semibold text-red-600">{errors.cv}</p>}
 
                             <div className="flex items-center justify-end gap-2 pt-2">
                                 <button

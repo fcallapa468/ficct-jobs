@@ -39,6 +39,8 @@ class User extends Authenticatable
     ];
 
     protected $casts = [
+        'debe_cambiar_password' => 'boolean',
+        'version_sesion' => 'integer',
         'email_verified_at' => 'datetime',
         'fecha_nacimiento' => 'date',
         'password' => 'hashed',

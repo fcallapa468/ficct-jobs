@@ -1707,10 +1707,6 @@ export default function Empresa({
                                         Renueva tu membresía o cambia a un plan superior para aumentar tu cupo de convocatorias.
                                     </p>
                                 </div>
-                                <span className="text-xs font-bold px-3 py-1 rounded-full bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 flex items-center gap-1.5">
-                                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                                    <span>Pasarela Stripe Oficial Activa</span>
-                                </span>
                             </div>
 
                             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -2637,12 +2633,13 @@ export default function Empresa({
                         {/* SELECTOR DE MÉTODO DE PAGO */}
                         <div className="space-y-2">
                             <label className="block text-xs font-bold text-theme-text">
-                                Selecciona Método de Pago:
+                                Método de pago
                             </label>
                             <div className="grid grid-cols-2 gap-2 text-xs">
                                 <button
                                     type="button"
                                     onClick={() => setPaymentMethod('STRIPE')}
+                                    aria-pressed={paymentMethod === 'STRIPE'}
                                     className={`p-3 rounded-2xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                                         paymentMethod === 'STRIPE'
                                             ? 'border-indigo-600 bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 ring-2 ring-indigo-500/20'
@@ -2653,11 +2650,12 @@ export default function Empresa({
                                         <CreditCardIcon className="w-5 h-5 text-indigo-600 dark:text-indigo-400" />
                                         <span className="font-black text-sm text-[#635BFF]">stripe</span>
                                     </div>
-                                    <span className="text-[11px] leading-tight">Tarjeta Débito/Crédito</span>
+                                    <span className="text-[11px] leading-tight">Tarjeta de débito o crédito</span>
                                 </button>
                                 <button
                                     type="button"
                                     onClick={() => setPaymentMethod('QR_PAGOFACIL')}
+                                    aria-pressed={paymentMethod === 'QR_PAGOFACIL'}
                                     className={`p-3 rounded-2xl border text-center font-bold flex flex-col items-center gap-1.5 transition-all cursor-pointer ${
                                         paymentMethod === 'QR_PAGOFACIL'
                                             ? 'border-emerald-600 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 ring-2 ring-emerald-500/20'
@@ -2673,79 +2671,25 @@ export default function Empresa({
                             </div>
                         </div>
 
-                        {/* VISTA SEGÚN MÉTODO */}
                         {paymentMethod === 'STRIPE' ? (
-                            <div className="p-4 bg-theme-bg rounded-2xl border border-theme-border space-y-3 text-xs">
-                                <div className="flex items-center justify-between">
-                                    <div className="flex items-center gap-2">
-                                        <span className="px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 font-extrabold text-[10px]">
-                                            Pasarela Stripe Oficial
-                                        </span>
-                                        <span className="text-[10px] text-amber-600 dark:text-amber-400 font-bold">
-                                            ● Modo Sandbox Test
-                                        </span>
-                                    </div>
-                                    <div className="flex items-center gap-1 text-[10px] font-bold text-theme-text/60">
-                                        <span>VISA</span> • <span>MC</span> • <span>AMEX</span>
-                                    </div>
-                                </div>
-
-                                <p className="text-[11px] text-theme-text/80 leading-relaxed">
-                                    Serás redirigido a la pasarela segura de <strong>Stripe Checkout</strong> para completar el pago de forma encriptada bajo estándares internacionales PCI-DSS.
-                                </p>
-
-                                <div className="p-3 bg-indigo-50/50 dark:bg-indigo-950/30 border border-indigo-200/60 dark:border-indigo-900/40 rounded-xl space-y-1">
-                                    <p className="text-[11px] font-bold text-indigo-700 dark:text-indigo-300 flex items-center gap-1">
-                                        💳 Tarjeta de Prueba Stripe:
-                                    </p>
-                                    <p className="font-mono text-[11px] text-theme-text select-all font-bold">
-                                        4242 4242 4242 4242
-                                    </p>
-                                    <p className="text-[10px] text-theme-text/60">
-                                        Vencimiento: cualquier mes/año futuro • CVC: 123
+                            <div className="flex items-start gap-3 rounded-2xl border border-theme-border bg-theme-bg p-4">
+                                <CreditCardIcon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-blue-600 dark:text-blue-400" />
+                                <div>
+                                    <h4 className="text-sm font-bold text-theme-text">Pago con tarjeta</h4>
+                                    <p className="mt-1 text-xs leading-relaxed text-theme-text/75">
+                                        Continúa a Stripe Checkout para ingresar los datos de tu tarjeta.
                                     </p>
                                 </div>
                             </div>
                         ) : (
-                            <div className="text-center p-4 bg-theme-bg rounded-2xl border border-theme-border space-y-3">
-                                <div className="flex items-center justify-between">
-                                    <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-extrabold text-[10px]">
-                                        ✓ QR Simple BNB Interbancario
-                                    </span>
-                                    <span className="text-xs font-black text-emerald-600 dark:text-emerald-400">
-                                        Monto: {selectedPlan.precio} BOB
-                                    </span>
-                                </div>
-
-                                <div className="inline-block p-2 bg-white rounded-2xl shadow-md border border-slate-200 overflow-hidden max-w-[210px] mx-auto">
-                                    <img
-                                        src={publicAsset('/images/qr_pago_bnb.jpg')}
-                                        alt="Código QR Simple BNB"
-                                        className="w-full h-auto rounded-xl mx-auto object-contain max-h-72"
-                                    />
-                                </div>
-
-                                <div className="bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/50 rounded-xl p-2.5 text-left space-y-1 text-xs">
-                                    <div className="flex items-center justify-between text-[11px]">
-                                        <span className="text-theme-text/60">Beneficiario:</span>
-                                        <strong className="text-theme-text font-bold">Callapa Calizaya Fernando</strong>
-                                    </div>
-                                    <div className="flex items-center justify-between text-[11px]">
-                                        <span className="text-theme-text/60">Entidad:</span>
-                                        <strong className="text-emerald-600 dark:text-emerald-400 font-bold">Banco Nacional de Bolivia (BNB)</strong>
-                                    </div>
-                                    <div className="flex items-center justify-between text-[11px]">
-                                        <span className="text-theme-text/60">Monto del Plan:</span>
-                                        <strong className="text-theme-text font-black">{selectedPlan.precio} BOB</strong>
-                                    </div>
-                                    <div className="flex items-center justify-between text-[11px]">
-                                        <span className="text-theme-text/60">Vigencia QR:</span>
-                                        <span className="text-theme-text/80 font-medium">Hasta Noviembre 2027</span>
-                                    </div>
-                                </div>
-
-                                <p className="text-[10px] text-theme-text/60 leading-tight">
-                                    Escanea este QR desde la app de cualquier banco boliviano (BNB, Banco Unión, BCP, FIE, Ganadero, Mercantil, etc.). Una vez realizada la transferencia, presiona el botón inferior para activar tu plan.
+                            <div className="space-y-3 rounded-2xl border border-theme-border bg-theme-bg p-4 text-center">
+                                <img
+                                    src={publicAsset('/images/qr_pago.png')}
+                                    alt="Código QR de pago"
+                                    className="mx-auto max-h-72 w-auto max-w-full rounded-xl bg-white object-contain"
+                                />
+                                <p className="text-xs leading-relaxed text-theme-text/80">
+                                    Escanea el QR con tu aplicación bancaria, ingresa el total indicado y confirma aquí después de transferir.
                                 </p>
                             </div>
                         )}
@@ -2771,7 +2715,7 @@ export default function Empresa({
                                 {processingPayment
                                     ? 'Conectando...'
                                     : paymentMethod === 'STRIPE'
-                                    ? `Pagar con Stripe (${selectedPlan.precio} BOB)`
+                                    ? 'Continuar a Stripe'
                                     : `Confirmar Pago QR (${selectedPlan.precio} BOB)`}
                             </button>
                         </div>

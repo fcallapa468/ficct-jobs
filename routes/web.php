@@ -60,6 +60,8 @@ Route::middleware(['auth'])->group(function () {
     
     // Panel de Control Unificado
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+    Route::get('/dashboard/cuentas-estudiantes', [\App\Http\Controllers\StudentAccountController::class, 'index'])->name('dashboard.cuentas-estudiantes');
+    Route::post('/dashboard/cuentas-estudiantes/{id}/restablecer', [\App\Http\Controllers\StudentAccountController::class, 'resetPassword'])->whereNumber('id')->name('dashboard.cuentas-estudiantes.reset');
     Route::post('/dashboard/reels', [DashboardController::class, 'storeReel'])->name('dashboard.reels.store');
     Route::post('/dashboard/reels/{id}/portada', [DashboardController::class, 'guardarPortadaReel'])->name('dashboard.reels.cover');
     Route::delete('/dashboard/reels/{id}', [DashboardController::class, 'retirarReel'])->name('dashboard.reels.destroy');
