@@ -7,6 +7,33 @@ use Illuminate\Database\Eloquent\Model;
 
 class Postulacion extends Model
 {
+    public const PENDIENTE_INSTITUCIONAL = 'PENDIENTE_INSTITUCIONAL';
+    public const RECHAZADA_INSTITUCIONAL = 'RECHAZADA_INSTITUCIONAL';
+    public const REGISTRO_APROBACION = 'Solicitud aprobada y enviada a la empresa.';
+
+    private const ESTADOS_INSTITUCIONALES = [self::PENDIENTE_INSTITUCIONAL, self::RECHAZADA_INSTITUCIONAL];
+
+    public function scopeEnviadas($query)
+    {
+        return $query->whereNotIn('estado', self::ESTADOS_INSTITUCIONALES);
+    }
+
+    public function enviadaAEmpresa(): bool
+    {
+        return !in_array($this->estado, self::ESTADOS_INSTITUCIONALES, true);
+    }
+
+    public function tieneCvDePostulacion(): bool
+    {
+        return str_starts_with($this->cv_adjunto_url ?? '', 'postulaciones-cv/');
+    }
+
+    public function cvVisibleParaEmpresa(): bool
+    {
+        return $this->enviadaAEmpresa()
+            && ($this->tieneCvDePostulacion() || $this->estudiante?->cv_estado === 'APROBADO');
+    }
+
     use HasNamedPrimaryKey;
 
     use HasFactory;
@@ -29,6 +56,7 @@ class Postulacion extends Model
         'renovacion_conteo',
         'alerta_evaluacion_enviada',
         'motivo_cierre',
+        'motivo_rechazo_institucional',
         'feedback_empresa',
         'fecha_cierre_proceso',
         'chat_bloqueado',

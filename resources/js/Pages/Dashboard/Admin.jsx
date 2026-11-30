@@ -24,7 +24,6 @@ import {
     CheckIcon,
     XMarkIcon,
     ClockIcon,
-    PrinterIcon,
     CheckCircleIcon,
     ExclamationTriangleIcon,
     BuildingLibraryIcon,
@@ -80,6 +79,7 @@ export default function Admin({
     metricasEstudiantes = [],
     reportesEmpleabilidad,
     ofertasRecientes = [],
+    solicitudesPendientes = [],
     pasantias = [],
     metricasPasantias = {},
     empresasFinanzas = [],
@@ -215,7 +215,6 @@ export default function Admin({
     const [searchBitacora, setSearchBitacora] = useState('');
     const [filterAction, setFilterAction] = useState('TODOS');
     const [searchPasantia, setSearchPasantia] = useState('');
-    const [selectedFichaPasantia, setSelectedFichaPasantia] = useState(null);
 
     // Módulo de Seguimiento de Estudiantes State
     const [searchEstudiante, setSearchEstudiante] = useState('');
@@ -397,7 +396,11 @@ export default function Admin({
         });
     }, [estudiantesSeguimiento, filtroEstadoEstudiante, filtroCvEstudiante, searchEstudiante]);
 
-    const handleValidarCv = (estudianteId, accion) => {
+    const handleValidarCv = (estudianteId, cvUrl, accion) => {
+        const onError = (errors) => {
+            setSelectedEstudianteFicha(null);
+            Swal.fire('Revisa el CV', errors.cv_url, 'warning');
+        };
         if (accion === 'APROBAR') {
             Swal.fire({
                 title: '¿Otorgar Visto Bueno Oficial?',
@@ -412,8 +415,10 @@ export default function Admin({
                 if (res.isConfirmed) {
                     router.post(route('dashboard.estudiantes.validar_cv', estudianteId), {
                         accion: 'APROBAR',
+                        cv_url: cvUrl,
                     }, {
                         preserveScroll: true,
+                        onError,
                         onSuccess: () => {
                             if (selectedEstudianteFicha && selectedEstudianteFicha.id === estudianteId) {
                                 setSelectedEstudianteFicha((prev) => ({
@@ -447,8 +452,10 @@ export default function Admin({
                     router.post(route('dashboard.estudiantes.validar_cv', estudianteId), {
                         accion: 'OBSERVAR',
                         observaciones: res.value.trim(),
+                        cv_url: cvUrl,
                     }, {
                         preserveScroll: true,
+                        onError,
                         onSuccess: () => {
                             if (selectedEstudianteFicha && selectedEstudianteFicha.id === estudianteId) {
                                 setSelectedEstudianteFicha((prev) => ({
@@ -1216,6 +1223,28 @@ export default function Admin({
                 {/* SECCIÓN 4: VACANTES RECIENTES (TAB: ofertas) */}
                 {/* ==================================================== */}
                 {(activeTab === 'ofertas' || activeTab === 'todos') && (
+                    <section id="solicitudes-pendientes" className="scroll-mt-24 rounded-3xl border border-theme-border bg-theme-card p-6 shadow-sm space-y-4">
+                        <h3 className="text-lg font-black text-theme-text">Postulaciones pendientes de revisión</h3>
+                        {solicitudesPendientes.length === 0 && (
+                            <p className="text-sm text-theme-text/70">No hay solicitudes pendientes.</p>
+                        )}
+                        {solicitudesPendientes.map((solicitud) => (
+                            <Link
+                                key={solicitud.id}
+                                href={route('estudiantes.perfil', { id: solicitud.estudiante_id, desde: 'vacantes' }) + '#revision-postulacion-' + solicitud.id}
+                                className="group flex w-full items-center justify-between gap-4 rounded-xl border border-theme-border p-4 transition-colors hover:border-blue-500/50 hover:bg-blue-50 focus-visible:outline-2 focus-visible:outline-blue-600 dark:hover:bg-blue-950/40"
+                            >
+                                <div className="space-y-1 text-sm text-theme-text">
+                                    <h4 className="font-bold">{solicitud.vacante} · {solicitud.empresa}</h4>
+                                    <p>{solicitud.estudiante} · RU {solicitud.ru}</p>
+                                    <p className="whitespace-pre-wrap text-xs text-theme-text/70">{solicitud.mensaje}</p>
+                                </div>
+                                <span className="shrink-0 text-right text-xs font-bold text-blue-700 group-hover:underline dark:text-blue-300">Revisar solicitud →</span>
+                            </Link>
+                        ))}
+                    </section>
+                )}
+                {(activeTab === 'ofertas' || activeTab === 'todos') && (
                     <div className="bg-theme-card border border-theme-border rounded-3xl p-6 shadow-sm space-y-4">
                         <div className="flex items-center justify-between">
                             <div>
@@ -1320,7 +1349,7 @@ export default function Admin({
                                     </div>
                                     <div>
                                         <h3 className="text-lg font-black text-theme-text">
-                                            Evaluación de Desempeño y Convalidación de Pasantías
+                                            Evaluación de Desempeño de Pasantías
                                         </h3>
                                         <p className="text-xs text-theme-text/60">
                                             Supervisión directa para la Dirección de Carrera. Consulta notas (1-10) e informes oficiales sin necesidad de intermediación telefónica.
@@ -1425,14 +1454,6 @@ export default function Admin({
                                                             {pas.oferta?.titulo}
                                                         </span>
                                                     </div>
-                                                    <button
-                                                        type="button"
-                                                        onClick={() => setSelectedFichaPasantia(pas)}
-                                                        className="px-3.5 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white font-semibold text-xs transition-all shadow-xs flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                                                    >
-                                                        <DocumentTextIcon className="w-4 h-4 text-purple-100" />
-                                                        <span>Ficha de Convalidación</span>
-                                                    </button>
                                                 </div>
                                             </div>
 
@@ -2969,106 +2990,6 @@ export default function Admin({
                     </div>
                 )}
 
-                {/* MODAL FICHA DE CONVALIDACIÓN ACADÉMICA */}
-                {selectedFichaPasantia && (
-                    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
-                        <div className="relative w-full max-w-2xl bg-theme-card border border-theme-border rounded-3xl p-6 sm:p-8 shadow-2xl max-h-[90vh] overflow-y-auto">
-                            <div className="flex items-center justify-between pb-4 border-b border-theme-border">
-                                <div className="flex items-center gap-2.5">
-                                    <div className="w-9 h-9 rounded-xl bg-purple-600 text-white flex items-center justify-center font-bold">
-                                        <DocumentTextIcon className="w-5 h-5" />
-                                    </div>
-                                    <div>
-                                        <h4 className="text-base font-black text-theme-text">
-                                            Ficha de Convalidación Oficial de Pasantía
-                                        </h4>
-                                        <span className="text-[10px] text-theme-text/60">
-                                            Facultad de Ciencias de la Computación y Telecomunicaciones - UAGRM
-                                        </span>
-                                    </div>
-                                </div>
-                                <button
-                                    onClick={() => setSelectedFichaPasantia(null)}
-                                    className="w-8 h-8 rounded-full bg-theme-bg text-theme-text flex items-center justify-center hover:bg-black/10 dark:hover:bg-white/10 font-bold cursor-pointer"
-                                >
-                                    <XMarkIcon className="w-5 h-5 text-theme-text/60" />
-                                </button>
-                            </div>
-
-                            <div className="space-y-4 py-4 text-xs text-theme-text">
-                                {/* Datos Generales */}
-                                <div className="grid grid-cols-2 gap-3 p-3.5 rounded-2xl bg-theme-bg border border-theme-border">
-                                    <div>
-                                        <span className="text-[10px] text-theme-text/60 block">Estudiante Pasante:</span>
-                                        <strong className="text-sm font-black">{selectedFichaPasantia.estudiante?.user?.name}</strong>
-                                        <span className="block text-theme-text/70 mt-0.5">RU: {selectedFichaPasantia.estudiante?.ru} • {selectedFichaPasantia.estudiante?.carrera}</span>
-                                    </div>
-                                    <div>
-                                        <span className="text-[10px] text-theme-text/60 block">Empresa Empleadora:</span>
-                                        <strong className="text-sm font-black">{selectedFichaPasantia.oferta?.empresa?.nombre_comercial}</strong>
-                                        <span className="block text-theme-text/70 mt-0.5">{selectedFichaPasantia.oferta?.titulo}</span>
-                                    </div>
-                                </div>
-
-                                {/* Dictamen de Desempeño */}
-                                {selectedFichaPasantia.evaluacion_empresa ? (
-                                    <div className="p-4 rounded-2xl bg-emerald-50/50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 space-y-3">
-                                        <div className="flex items-center justify-between">
-                                            <span className="font-black text-emerald-800 dark:text-emerald-300 uppercase text-[11px]">
-                                                Calificación Asignada por la Empresa:
-                                            </span>
-                                            <span className="text-2xl font-black text-emerald-600 dark:text-emerald-400">
-                                                {selectedFichaPasantia.evaluacion_empresa.calificacion_general} / 10
-                                            </span>
-                                        </div>
-                                        <p className="text-xs text-emerald-900 dark:text-emerald-200 italic leading-relaxed">
-                                            "{selectedFichaPasantia.evaluacion_empresa.comentarios}"
-                                        </p>
-                                        <div className="text-[10px] text-emerald-800 dark:text-emerald-400 pt-1 border-t border-emerald-200/50 flex justify-between">
-                                            <span>Tutor: {selectedFichaPasantia.evaluacion_empresa.evaluador_nombre} ({selectedFichaPasantia.evaluacion_empresa.evaluador_cargo})</span>
-                                            <span>Fecha: {formatFecha(selectedFichaPasantia.evaluacion_empresa.fecha_evaluacion)}</span>
-                                        </div>
-                                    </div>
-                                ) : (
-                                    <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 text-amber-800 dark:text-amber-300 text-center">
-                                        Pendiente de evaluación por la empresa empleadora.
-                                    </div>
-                                )}
-
-                                {/* Sello de Convalidación */}
-                                <div className="p-4 rounded-2xl bg-purple-50/50 dark:bg-purple-950/20 border border-purple-200 dark:border-purple-800 text-center space-y-2">
-                                    <span className="text-[10px] font-black uppercase tracking-wider text-purple-700 dark:text-purple-300 block">
-                                        Dictamen de la Dirección de Carrera
-                                    </span>
-                                    <p className="text-xs text-theme-text/80">
-                                        {selectedFichaPasantia.evaluacion_empresa && selectedFichaPasantia.evaluacion_empresa.calificacion_general >= 7
-                                            ? 'DICTAMEN INSTITUCIONAL: Aprobado satisfactoriamente. Cumple con las horas y competencias técnicas exigidas para la convalidación de la Pasantía Académica.'
-                                            : 'DICTAMEN INSTITUCIONAL: En proceso de revisión o pendiente de convalidación académica.'}
-                                    </p>
-                                </div>
-                            </div>
-
-                            <div className="pt-4 border-t border-theme-border flex justify-end gap-2.5">
-                                <button
-                                    type="button"
-                                    onClick={() => setSelectedFichaPasantia(null)}
-                                    className="px-4 py-2 rounded-xl border border-theme-border text-theme-text text-xs font-semibold hover:bg-black/5 cursor-pointer"
-                                >
-                                    Cerrar
-                                </button>
-                                <button
-                                    type="button"
-                                    onClick={() => window.print()}
-                                    className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-1.5"
-                                >
-                                    <PrinterIcon className="w-4 h-4" />
-                                    <span>Imprimir Ficha Oficial</span>
-                                </button>
-                            </div>
-                        </div>
-                    </div>
-                )}
-
                 {/* MODAL MODERAR OFERTA LABORAL */}
                 {selectedOfertaModerar && (
                     <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs flex items-center justify-center p-4">
@@ -3284,7 +3205,7 @@ export default function Admin({
                                 <div className="flex items-center gap-2 self-end sm:self-center">
                                     {selectedEstudianteFicha.cv_url && (
                                         <a
-                                            href={`/dashboard/estudiantes/${selectedEstudianteFicha.id}/cv`}
+                                            href={route('dashboard.estudiantes.cv', selectedEstudianteFicha.id)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1.5"
@@ -3373,7 +3294,7 @@ export default function Admin({
                                 {selectedEstudianteFicha.cv_url ? (
                                     <div className="flex flex-wrap items-center justify-between gap-3 pt-2.5 border-t border-theme-border">
                                         <a
-                                            href={`/dashboard/estudiantes/${selectedEstudianteFicha.id}/cv`}
+                                            href={route('dashboard.estudiantes.cv', selectedEstudianteFicha.id)}
                                             target="_blank"
                                             rel="noopener noreferrer"
                                             className="px-3.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-1.5 transition-colors"
@@ -3385,14 +3306,14 @@ export default function Admin({
                                         <div className="flex items-center gap-2">
                                             <button
                                                 type="button"
-                                                onClick={() => handleValidarCv(selectedEstudianteFicha.id, 'APROBAR')}
+                                                onClick={() => handleValidarCv(selectedEstudianteFicha.id, selectedEstudianteFicha.cv_url, 'APROBAR')}
                                                 className="px-3.5 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1 cursor-pointer"
                                             >
                                                 <span>✓ Otorgar Visto Bueno</span>
                                             </button>
                                             <button
                                                 type="button"
-                                                onClick={() => handleValidarCv(selectedEstudianteFicha.id, 'OBSERVAR')}
+                                                onClick={() => handleValidarCv(selectedEstudianteFicha.id, selectedEstudianteFicha.cv_url, 'OBSERVAR')}
                                                 className="px-3.5 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-extrabold text-xs shadow-xs transition-all flex items-center gap-1 cursor-pointer"
                                             >
                                                 <span>⚠️ Observar CV</span>

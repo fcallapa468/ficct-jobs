@@ -1,5 +1,7 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { Link, usePage } from '@inertiajs/react';
+import { Link, router, usePage, usePoll } from '@inertiajs/react';
+
+const refreshOptions = { only: ['notificaciones'], headers: { 'X-Ficct-Refresh': '1' } };
 
 export default function NotificationBell() {
     const { notificaciones = [], auth } = usePage().props;
@@ -9,16 +11,24 @@ export default function NotificationBell() {
         return null;
     }
 
-    return <NotificationMenu key={userId} userId={userId} notifications={notificaciones} />;
+    return <NotificationMenu key={userId} userId={userId} notifications={notificaciones} isEmpresa={auth.user.rol_id === 4} />;
 }
 
-function NotificationMenu({ userId, notifications }) {
+function NotificationMenu({ userId, notifications, isEmpresa }) {
     const [isOpen, setIsOpen] = useState(false);
     const dropdownRef = useRef(null);
     const storageKey = `ficct-notifications-read:${userId}`;
     const [readIds, setReadIds] = useState(() => loadReadIds(storageKey));
     const items = Array.isArray(notifications) ? notifications : [];
     const count = items.filter((item) => !readIds.has(item.id)).length;
+    usePoll(15000, refreshOptions, { autoStart: isEmpresa });
+
+    function toggleMenu() {
+        if (!isOpen) {
+            router.reload(refreshOptions);
+        }
+        setIsOpen(!isOpen);
+    }
 
     function openNotification(id) {
         const next = new Set([...loadReadIds(storageKey), ...readIds, id]);
@@ -58,7 +68,7 @@ function NotificationMenu({ userId, notifications }) {
                 type="button"
                 aria-expanded={isOpen}
                 aria-label={`Notificaciones sin leer: ${count}`}
-                onClick={() => setIsOpen(!isOpen)}
+                onClick={toggleMenu}
                 className={`relative p-2 rounded-full border transition-all duration-200 cursor-pointer flex items-center justify-center focus:outline-none ${
                     isOpen
                         ? 'bg-blue-600 text-white border-blue-600 shadow-md'

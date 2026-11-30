@@ -65,6 +65,10 @@ const stagesList = [
 
 const renderEstadoBadge = (estado) => {
     switch (estado) {
+        case 'PENDIENTE_INSTITUCIONAL':
+            return <span className="rounded-full bg-blue-100 px-2.5 py-1 text-xs font-bold text-blue-900 dark:bg-blue-900 dark:text-blue-100">En revisión institucional</span>;
+        case 'RECHAZADA_INSTITUCIONAL':
+            return <span className="rounded-full bg-rose-100 px-2.5 py-1 text-xs font-bold text-rose-900 dark:bg-rose-900 dark:text-rose-100">Rechazada en revisión institucional</span>;
         case 'CONTRATADO':
             return (
                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-black bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 border border-emerald-300/60">
@@ -294,6 +298,7 @@ export default function Estudiante({
     // Manejador de cambio de CV PDF
     const handleCvChange = (e) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (file) {
             if (file.type !== 'application/pdf') {
                 Swal.fire({
@@ -320,7 +325,7 @@ export default function Estudiante({
                 toast: true,
                 position: 'top-end',
                 icon: 'success',
-                title: 'CV seleccionado: ' + file.name,
+                title: 'Guarda el perfil para enviar este CV a revisión',
                 showConfirmButton: false,
                 timer: 2500,
             });
@@ -391,12 +396,15 @@ export default function Estudiante({
         router.post(route('profile.update'), formData, {
             forceFormData: true,
             preserveScroll: true,
-            onSuccess: () => {
+            onSuccess: (page) => {
                 setSavingProfile(false);
+                if (formProfile.cv_pdf) {
+                    setFormProfile((prev) => ({ ...prev, cv_pdf: null }));
+                }
                 Swal.fire({
                     icon: 'success',
                     title: '¡Perfil Guardado!',
-                    text: 'Tu información profesional y Currículum Vitae se han actualizado correctamente.',
+                    text: page.props.flash?.success || 'Tu información profesional se actualizó correctamente.',
                     confirmButtonColor: '#2563eb',
                 });
             },
@@ -1023,9 +1031,9 @@ export default function Estudiante({
                                                     <span className="text-xs font-bold text-theme-text block">
                                                         {formProfile.cv_filename || 'cv-estudiante.pdf'}
                                                     </span>
-                                                    {estudiante?.cv_url && (
+                                                    {estudiante?.cv_url && !formProfile.cv_pdf && (
                                                         <a
-                                                            href={`/dashboard/estudiantes/${estudiante.id}/cv`}
+                                                            href={route('dashboard.estudiantes.cv', estudiante.id)}
                                                             target="_blank"
                                                             rel="noopener noreferrer"
                                                             className="text-[11px] text-blue-600 hover:underline font-semibold"
@@ -1054,7 +1062,7 @@ export default function Estudiante({
                                     )}
 
                                     <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-cyan-600 hover:bg-cyan-700 text-white font-bold text-xs cursor-pointer shadow-xs">
-                                        <span>+ Agregar CV (PDF)</span>
+                                        <span>{estudiante?.cv_url ? 'Reemplazar CV (PDF)' : 'Agregar CV (PDF)'}</span>
                                         <input
                                             type="file"
                                             accept="application/pdf"
@@ -1062,6 +1070,11 @@ export default function Estudiante({
                                             className="hidden"
                                         />
                                     </label>
+                                    {formProfile.cv_pdf && (
+                                        <p className="text-xs text-theme-text/75">
+                                            Al guardar el perfil, este PDF quedará pendiente de revisión.
+                                        </p>
+                                    )}
                                 </div>
 
                                 {/* FECHA DE NACIMIENTO (3 DROPDOWNS TRABAJITO) */}
@@ -1690,11 +1703,13 @@ export default function Estudiante({
                                 {/* FILAS DE POSTULACIONES ESTILO TRABAJITO */}
                                 {misPostulaciones.map((p) => {
                                     const isTerminado = p.estado === 'NO_SELECCIONADO' || p.estado === 'RECHAZADO';
+                                    const rechazadaInstitucional = p.estado === 'RECHAZADA_INSTITUCIONAL';
                                     const isContratado = p.estado === 'CONTRATADO';
                                     return (
                                         <div
                                             key={p.id}
-                                            className="bg-white dark:bg-theme-card border border-theme-border hover:border-blue-500/80 dark:hover:border-blue-500/80 rounded-2xl shadow-xs hover:shadow-md transition-all overflow-hidden relative group"
+                                            id={`postulacion-${p.id}`}
+                                            className="scroll-mt-24 bg-white dark:bg-theme-card border border-theme-border hover:border-blue-500/80 dark:hover:border-blue-500/80 rounded-2xl shadow-xs hover:shadow-md transition-all overflow-hidden relative group"
                                         >
                                             {/* FILA PRINCIPAL (CLICKABLE PARA VER LA VACANTE) */}
                                             <div
@@ -1706,7 +1721,7 @@ export default function Estudiante({
                                                 <div className={`absolute left-0 top-0 bottom-0 w-2.5 transition-colors duration-300 ${
                                                     isContratado
                                                         ? 'bg-emerald-500'
-                                                        : isTerminado
+                                                        : isTerminado || rechazadaInstitucional
                                                         ? 'bg-slate-400 dark:bg-slate-600'
                                                         : 'bg-blue-600'
                                                 }`} />
@@ -1766,6 +1781,13 @@ export default function Estudiante({
                                                     </span>
                                                 </div>
                                             </div>
+
+                                            {rechazadaInstitucional && (
+                                                <div className="space-y-2 border-t border-theme-border p-4 text-sm text-theme-text sm:p-5">
+                                                    <h4 className="font-bold">Motivo del rechazo institucional</h4>
+                                                    <p className="whitespace-pre-wrap break-words text-theme-text/80">{p.motivo_rechazo_institucional}</p>
+                                                </div>
+                                            )}
 
                                             {/* MENSAJE EXPLICATIVO Y FEEDBACK SI EL PROCESO ESTÁ TERMINADO (NO SELECCIONADO) */}
                                             {isTerminado && (
@@ -2234,7 +2256,7 @@ export default function Estudiante({
                                         </div>
                                     </div>
                                     <a
-                                        href={`/dashboard/estudiantes/${estudiante.id}/cv`}
+                                        href={route('dashboard.estudiantes.cv', estudiante.id)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-xs"

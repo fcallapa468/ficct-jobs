@@ -373,7 +373,7 @@ CREATE TABLE postulaciones (
     mensaje_presentacion      TEXT,
     cv_adjunto_url            TEXT,
     estado                    VARCHAR(30)  NOT NULL DEFAULT 'POSTULADO'
-                              CHECK (estado IN ('POSTULADO', 'REVISION_CV', 'PRESELECCIONADO', 'ENTREVISTA', 'CONTRATADO', 'NO_SELECCIONADO')),
+                              CHECK (estado IN ('PENDIENTE_INSTITUCIONAL', 'RECHAZADA_INSTITUCIONAL', 'POSTULADO', 'REVISION_CV', 'PRESELECCIONADO', 'ENTREVISTA', 'CONTRATADO', 'NO_SELECCIONADO')),
     fecha_postulacion         DATE         DEFAULT CURRENT_DATE,
     fecha_inicio_pasantia     DATE,
     fecha_fin_pasantia        DATE,
@@ -382,6 +382,7 @@ CREATE TABLE postulaciones (
     renovacion_conteo         INTEGER      NOT NULL DEFAULT 0,
     alerta_evaluacion_enviada BOOLEAN      NOT NULL DEFAULT FALSE,
     motivo_cierre             VARCHAR(150),
+    motivo_rechazo_institucional TEXT,
     feedback_empresa          TEXT,
     fecha_cierre_proceso      TIMESTAMP(0),
     chat_bloqueado            BOOLEAN      NOT NULL DEFAULT FALSE,

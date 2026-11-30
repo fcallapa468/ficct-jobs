@@ -212,16 +212,9 @@ export default function DashboardLayout({ title = 'Panel de Control', subtitle =
                             className="w-10 h-10 object-contain shrink-0 group-hover:scale-105 transition-transform drop-shadow-xs"
                         />
                         {!isCollapsed && (
-                            <div className="flex flex-col whitespace-nowrap overflow-hidden transition-all duration-200">
-                                <span className="font-black text-lg tracking-tight leading-tight text-theme-text">
-                                    FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
-                                </span>
-                                <span className="text-[9px] font-bold uppercase tracking-wider text-theme-text/50 leading-tight">
-                                    UAGRM • {user?.rol_nombre === 'DIRECTOR'
-                                        ? 'Panel de Dirección'
-                                        : (user?.rol_nombre === 'EMPRESA' ? 'Portal Reclutador' : 'Portal Postulante')}
-                                </span>
-                            </div>
+                            <span className="whitespace-nowrap font-black text-lg tracking-tight leading-tight text-theme-text">
+                                FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
+                            </span>
                         )}
                     </Link>
 

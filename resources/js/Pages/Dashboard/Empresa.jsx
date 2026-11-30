@@ -1161,7 +1161,7 @@ export default function Empresa({
                                         </thead>
                                         <tbody className="divide-y divide-theme-border/60">
                                             {filteredPostulaciones.map((p) => (
-                                                <tr key={p.id} className="hover:bg-theme-bg/50 transition-colors">
+                                                <tr key={p.id} id={`candidato-${p.id}`} className="scroll-mt-24 hover:bg-theme-bg/50 transition-colors">
                                                     <td className="py-3 px-3">
                                                         <div className="font-bold">{p.estudiante?.user?.name || 'Postulante'}</div>
                                                         <div className="text-[10px] text-theme-text/50">
@@ -1174,7 +1174,7 @@ export default function Empresa({
                                                     <td className="py-3 px-3">
                                                         {p.cv_aprobado ? (
                                                             <a
-                                                                href={`/dashboard/postulaciones/${p.id}/cv`}
+                                                                href={route('dashboard.postulaciones.cv', p.id)}
                                                                 target="_blank"
                                                                 rel="noopener noreferrer"
                                                                 className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 border border-emerald-300 dark:border-emerald-800 font-extrabold text-[11px] hover:bg-emerald-100 transition-colors shadow-xs"
@@ -1746,13 +1746,7 @@ export default function Empresa({
                                                         <span className="text-emerald-500 font-bold">✓</span> Hasta {plan.limite_ofertas} ofertas
                                                     </li>
                                                     <li className="flex items-center gap-1.5">
-                                                        <span className="text-emerald-500 font-bold">✓</span> Publicación {plan.requiere_moderacion ? 'moderada' : 'inmediata'}
-                                                    </li>
-                                                    <li className="flex items-center gap-1.5">
-                                                        <span className="text-emerald-500 font-bold">✓</span> Chat directo con postulantes
-                                                    </li>
-                                                    <li className="flex items-center gap-1.5">
-                                                        <span className="text-emerald-500 font-bold">✓</span> Videollamadas Google Meet
+                                                        <span className="text-emerald-500 font-bold">✓</span> Publicación inmediata para empresas verificadas
                                                     </li>
                                                 </ul>
                                             </div>
@@ -3060,7 +3054,7 @@ export default function Empresa({
                                     className="w-full rounded-2xl bg-theme-bg border border-theme-border text-theme-text p-3 text-xs focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
                                 <span className="text-[10px] text-theme-text/50">
-                                    Mínimo 5 caracteres. Este texto será visible en la Ficha de Convalidación de la Dirección de Carrera.
+                                    Mínimo 5 caracteres. Dirección y Secretaría podrán consultar este comentario en la evaluación.
                                 </span>
                             </div>
 

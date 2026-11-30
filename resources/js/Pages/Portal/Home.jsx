@@ -57,7 +57,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
 
     return (
         <AppLayout>
-            <Head title="FICCT-JOBS - Portal Laboral Oficial FICCT UAGRM" />
+            <Head title="FICCT-JOBS Bolsa de Trabajo" />
 
             {/* ========================================================= */}
             {/* HERO SECTION DE ALTO IMPACTO */}
@@ -347,7 +347,7 @@ export default function Home({ comunicados = [], reels = [], ofertas = [], areas
                     </ol>
                 </section>
 
-                <section aria-labelledby="explorar-o-publicar" className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-blue-200 bg-blue-50 p-6 dark:border-blue-900 dark:bg-blue-950/40 sm:p-8">
+                <section aria-labelledby="explorar-o-publicar" className="flex flex-wrap items-center justify-between gap-6 rounded-3xl border border-blue-200 bg-blue-50 p-6 dark:border-blue-900 dark:bg-blue-950 sm:p-8">
                     <div className="max-w-lg">
                         <h2 id="explorar-o-publicar" className="text-xl font-extrabold text-theme-text sm:text-2xl">
                             Encuentra o publica una oportunidad

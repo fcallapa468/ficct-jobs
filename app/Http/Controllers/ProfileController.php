@@ -3,11 +3,13 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ProfileUpdateRequest;
+use App\Models\Postulacion;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Redirect;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -96,15 +98,15 @@ class ProfileController extends Controller
         $user->save();
 
         // Actualizar información y CV del estudiante
+        $cvPath = null;
         if ($user->estudiante) {
             $estudiante = $user->estudiante;
+            $cvAnterior = $estudiante->cv_url;
             if ($request->hasFile('cv_pdf')) {
-                if ($estudiante->cv_url && !str_starts_with($estudiante->cv_url, 'http')) {
-                    Storage::disk('public')->delete(str_replace('/storage/', '', $estudiante->cv_url));
+                $cvPath = $request->file('cv_pdf')->store('cvs', 'public');
+                if (!$cvPath) {
+                    throw ValidationException::withMessages(['cv_pdf' => 'No se pudo guardar el CV. Vuelve a intentarlo.']);
                 }
-                $cvFile = $request->file('cv_pdf');
-                $cvName = 'cv_ru_' . preg_replace('/[^a-zA-Z0-9_-]/', '', $estudiante->ru ?: $user->id) . '_' . time() . '.pdf';
-                $cvPath = $cvFile->storeAs('cvs', $cvName, 'public');
                 $estudianteData['cv_url'] = '/storage/' . $cvPath;
                 $estudianteData['cv_estado'] = 'PENDIENTE'; // Entra a revisión obligatoria de Dirección/Secretaría
                 $estudianteData['cv_observaciones'] = null;
@@ -115,11 +117,25 @@ class ProfileController extends Controller
             }
 
             if (!empty($estudianteData)) {
-                $estudiante->update($estudianteData);
+                try {
+                    $estudiante->update($estudianteData);
+                } catch (\Throwable $exception) {
+                    if ($cvPath) {
+                        Storage::disk('public')->delete($cvPath);
+                    }
+                    throw $exception;
+                }
+            }
+
+            if ($cvPath && str_starts_with($cvAnterior ?? '', '/storage/cvs/')
+                && !Postulacion::where('cv_adjunto_url', $cvAnterior)->exists()) {
+                Storage::disk('public')->delete(substr($cvAnterior, strlen('/storage/')));
             }
         }
 
-        return back()->with('success', 'Perfil y credenciales actualizados exitosamente.');
+        return back()->with('success', $cvPath
+            ? 'Tu nuevo CV quedó pendiente de revisión por Dirección y Secretaría.'
+            : 'Perfil y credenciales actualizados exitosamente.');
     }
 
     /**

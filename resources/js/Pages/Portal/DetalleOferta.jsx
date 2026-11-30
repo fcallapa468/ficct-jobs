@@ -60,6 +60,7 @@ export default function DetalleOferta({
     oferta = {},
     yaPostulado = false,
     puedePostular = false,
+    tieneCvGuardado = false,
     postulacionActual = null,
     postulantesVacante = [],
     esFavorito: initialFavorito = false,
@@ -86,16 +87,19 @@ export default function DetalleOferta({
 
     const { data, setData, post, processing, errors } = useForm({
         mensaje_presentacion: '',
+        origen_cv: tieneCvGuardado ? 'perfil' : 'nuevo',
+        cv_pdf: null,
     });
 
     const submitPostulacion = (e) => {
         e.preventDefault();
         post(route('ofertas.postular', oferta.id), {
+            forceFormData: true,
             onSuccess: () => {
                 setShowModal(false);
                 Swal.fire({
-                    title: '¡Postulación enviada!',
-                    text: 'Tu postulación fue registrada con éxito en el sistema.',
+                    title: 'Solicitud enviada a revisión',
+                    text: 'Dirección o Secretaría revisará tu CV antes de enviar la postulación a la empresa.',
                     icon: 'success',
                 });
             },
@@ -239,10 +243,14 @@ export default function DetalleOferta({
                                     <span>✏️</span>
                                     <span>Editar en Panel</span>
                                 </Link>
+                            ) : postulacionActual?.estado === 'RECHAZADA_INSTITUCIONAL' ? (
+                                <Link href={route('dashboard', { tab: 'postulaciones' }) + '#postulacion-' + postulacionActual.id} className="rounded-xl bg-rose-100 px-4 py-2.5 text-xs font-bold text-rose-900 dark:bg-rose-900 dark:text-rose-100">
+                                    Rechazada en revisión institucional · Ver motivo
+                                </Link>
                             ) : yaPostulado ? (
                                 <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 font-bold text-xs">
                                     <CheckCircleIcon className="w-4 h-4 text-emerald-600" />
-                                    <span>Ya te postulaste</span>
+                                    <span>{postulacionActual?.estado === 'PENDIENTE_INSTITUCIONAL' ? 'Solicitud en revisión' : 'Ya te postulaste'}</span>
                                 </div>
                             ) : isEstudiante && puedePostular ? (
                                 <button
@@ -253,12 +261,9 @@ export default function DetalleOferta({
                                     Aplicar al empleo
                                 </button>
                             ) : isEstudiante ? (
-                                <Link
-                                    href={route('dashboard', { tab: 'perfil' })}
-                                    className="rounded-xl border border-amber-500/30 bg-amber-50 px-4 py-2.5 text-xs font-bold text-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-                                >
-                                    Revisa tu CV para poder postular
-                                </Link>
+                                <span className="rounded-xl border border-theme-border px-4 py-2.5 text-xs font-bold text-theme-text">
+                                    Vacante no disponible para postular
+                                </span>
                             ) : !user ? (
                                 <Link
                                     href={route('login')}
@@ -738,10 +743,27 @@ export default function DetalleOferta({
                                     placeholder="Breve presentación de tus fortalezas para este puesto..."
                                     className="w-full text-xs rounded-xl bg-theme-bg border border-theme-border text-theme-text p-3 focus:ring-2 focus:ring-blue-500 focus:outline-none"
                                 />
+                                {errors.mensaje_presentacion && <p role="alert" className="text-xs text-red-600">{errors.mensaje_presentacion}</p>}
                             </div>
 
-                            <p className="text-xs text-theme-text/70">Se adjuntará el CV aprobado de tu perfil.</p>
-                            {errors.cv && <p role="alert" className="text-xs font-semibold text-red-600">{errors.cv}</p>}
+                            <fieldset className="space-y-2 text-xs text-theme-text">
+                                <legend className="mb-2 font-bold">CV para esta vacante</legend>
+                                {tieneCvGuardado && (
+                                    <label className="flex items-center gap-2">
+                                        <input type="radio" name="origen_cv" checked={data.origen_cv === 'perfil'} onChange={() => setData({ ...data, origen_cv: 'perfil', cv_pdf: null })} />
+                                        Usar el PDF de mi perfil
+                                    </label>
+                                )}
+                                <label className="flex items-center gap-2">
+                                    <input type="radio" name="origen_cv" checked={data.origen_cv === 'nuevo'} onChange={() => setData('origen_cv', 'nuevo')} />
+                                    Adjuntar un PDF para esta vacante
+                                </label>
+                                {data.origen_cv === 'nuevo' && (
+                                    <input aria-label="CV para esta vacante en PDF" type="file" accept=".pdf,application/pdf" required onChange={(e) => setData('cv_pdf', e.target.files?.[0] ?? null)} />
+                                )}
+                            </fieldset>
+                            <p className="text-xs text-theme-text/70">Dirección o Secretaría revisará esta solicitud antes de enviarla a la empresa.</p>
+                            {(errors.cv_pdf || errors.origen_cv) && <p role="alert" className="text-xs font-semibold text-red-600">{errors.cv_pdf || errors.origen_cv}</p>}
 
                             <div className="flex items-center justify-end gap-2 pt-2">
                                 <button
@@ -756,7 +778,7 @@ export default function DetalleOferta({
                                     disabled={processing}
                                     className="px-6 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white font-black text-xs shadow-md disabled:opacity-50 cursor-pointer"
                                 >
-                                    {processing ? 'Enviando...' : 'Confirmar y Postularme'}
+                                    {processing ? 'Enviando...' : 'Enviar a revisión'}
                                 </button>
                             </div>
                         </form>

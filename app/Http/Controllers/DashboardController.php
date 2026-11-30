@@ -383,6 +383,18 @@ class DashboardController extends Controller
             ],
             'pagosRecientes' => $pagosRecientes,
             'estudiantesSeguimiento' => $estudiantesSeguimiento,
+            'solicitudesPendientes' => fn () => Postulacion::with(['estudiante.user', 'oferta.empresa'])
+                ->where('estado', Postulacion::PENDIENTE_INSTITUCIONAL)
+                ->latest('created_at')->orderByDesc('id_postulaciones')
+                ->get()->map(fn ($solicitud) => [
+                    'id' => $solicitud->id,
+                    'estudiante_id' => $solicitud->estudiante_id,
+                    'estudiante' => $solicitud->estudiante->user->name,
+                    'ru' => $solicitud->estudiante->ru,
+                    'vacante' => $solicitud->oferta->titulo,
+                    'empresa' => $solicitud->oferta->empresa->nombre_comercial,
+                    'mensaje' => $solicitud->mensaje_presentacion,
+                ]),
             'rankingEmpresas' => $rankingEmpresas,
             'planes' => Plan::where('estado', 'ACTIVO')->get(),
             'comunicados' => Comunicado::orderBy('orden', 'asc')->orderBy('id_comunicados', 'desc')->get(),
@@ -467,13 +479,14 @@ class DashboardController extends Controller
             ->first();
 
         // Mis ofertas publicadas
-        $misOfertas = Oferta::with(['area', 'postulaciones', 'habilidades'])
+        $misOfertas = Oferta::with(['area', 'postulaciones' => fn ($q) => $q->enviadas(), 'habilidades'])
             ->where('empresa_id', $empresa->id)
             ->orderBy('created_at', 'desc')
             ->get();
 
         // Candidatos recientes y pasantes contratados (con su evaluación de empresa)
         $postulacionesRecientes = Postulacion::with(['estudiante.user', 'oferta', 'evaluacionEmpresa'])
+            ->enviadas()
             ->whereHas('oferta', function ($q) use ($empresa) {
                 $q->where('empresa_id', $empresa->id);
             })
@@ -482,10 +495,10 @@ class DashboardController extends Controller
             ->get()
             ->map(function ($p) {
                 $est = $p->estudiante;
-                $cvAprobado = $est && $est->cv_estado === 'APROBADO';
+                $cvAprobado = $p->cvVisibleParaEmpresa();
 
                 $p->cv_aprobado = $cvAprobado;
-                $p->cv_estado = $est ? ($est->cv_estado ?: ($est->cv_url ? 'PENDIENTE' : 'SIN_CV')) : 'SIN_CV';
+                $p->cv_estado = $cvAprobado ? 'APROBADO' : ($est?->cv_estado ?: ($est?->cv_url ? 'PENDIENTE' : 'SIN_CV'));
 
                 // Si NO está aprobado por Dirección/Secretaría, la empresa NUNCA recibe el enlace al PDF
                 if (!$cvAprobado) {
@@ -667,6 +680,55 @@ class DashboardController extends Controller
      */
     public function updatePostulacionEstado(Request $request, $id)
     {
+        $accion = $request->input('estado');
+        if (in_array($accion, ['APROBAR_INSTITUCIONAL', 'RECHAZAR_INSTITUCIONAL'], true)) {
+            abort_unless($request->user()->isAdmin(), 403);
+            $motivo = $accion === 'RECHAZAR_INSTITUCIONAL'
+                ? $request->validate(['motivo' => ['required', 'string', 'max:1000']])['motivo']
+                : null;
+
+            return DB::transaction(function () use ($request, $id, $motivo) {
+                $postulacion = Postulacion::with('oferta')->lockForUpdate()->findOrFail($id);
+                if ($postulacion->estado !== Postulacion::PENDIENTE_INSTITUCIONAL) {
+                    return back()->withErrors(['solicitud' => 'Esta solicitud ya fue revisada.']);
+                }
+                $oferta = $postulacion->oferta;
+                if ($motivo !== null) {
+                    $postulacion->update([
+                        'estado' => Postulacion::RECHAZADA_INSTITUCIONAL,
+                        'motivo_rechazo_institucional' => $motivo,
+                        'fecha_cierre_proceso' => now(),
+                    ]);
+                    $postulacion->seguimientos()->create([
+                        'etapa' => 'REVISION_CV',
+                        'evaluador' => $request->user()->name,
+                        'observaciones' => 'Solicitud rechazada en la revisión institucional.',
+                    ]);
+                    BitacoraAcceso::registrar($request->user()->id, 'RECHAZAR_POSTULACION', "Solicitud #{$id} rechazada para la vacante #{$oferta->id}");
+
+                    return back()->with('success', 'Postulación rechazada. El estudiante podrá consultar el motivo.');
+                }
+
+                if ($oferta->estado !== 'PUBLICADA' || $oferta->fecha_cierre?->lt(today())
+                    || $oferta->postulaciones()->where('estado', 'CONTRATADO')->count() >= $oferta->vacantes) {
+                    return back()->withErrors(['solicitud' => 'La vacante ya no está disponible para recibir candidatos.']);
+                }
+                if (!$postulacion->tieneCvDePostulacion() || !\Illuminate\Support\Facades\Storage::disk('local')->exists($postulacion->cv_adjunto_url)) {
+                    return back()->withErrors(['solicitud' => 'El PDF de esta solicitud no está disponible.']);
+                }
+
+                $postulacion->update(['estado' => 'POSTULADO']);
+                $postulacion->seguimientos()->create([
+                    'etapa' => 'REVISION_CV',
+                    'evaluador' => $request->user()->name,
+                    'observaciones' => Postulacion::REGISTRO_APROBACION,
+                ]);
+                BitacoraAcceso::registrar($request->user()->id, 'APROBAR_POSTULACION', "Solicitud #{$id} aprobada para la vacante #{$oferta->id}");
+
+                return back()->with('success', 'Solicitud aprobada y enviada a la empresa.');
+            });
+        }
+
         $request->validate([
             'estado' => ['required', 'in:POSTULADO,REVISION_CV,PRESELECCIONADO,ENTREVISTA,CONTRATADO,NO_SELECCIONADO'],
             'observaciones' => ['nullable', 'string', 'max:500'],
@@ -676,7 +738,9 @@ class DashboardController extends Controller
             'duracion_meses' => ['nullable', 'integer', 'in:1,2,3,6,12'],
         ]);
 
-        $postulacion = Postulacion::findOrFail($id);
+        $postulacion = Postulacion::with('oferta')->enviadas()->findOrFail($id);
+        $user = $request->user();
+        abort_unless($user->isAdmin() || ($user->isEmpresa() && $user->empresa?->id === $postulacion->oferta->empresa_id), 403);
         $updateData = ['estado' => $request->estado];
 
         if ($request->estado === 'NO_SELECCIONADO') {
@@ -726,7 +790,7 @@ class DashboardController extends Controller
             'observaciones' => ['nullable', 'string', 'max:500'],
         ]);
 
-        $postulacion = Postulacion::findOrFail($id);
+        $postulacion = Postulacion::enviadas()->findOrFail($id);
         $fechaActualFin = $postulacion->fecha_fin_pasantia ? \Carbon\Carbon::parse($postulacion->fecha_fin_pasantia) : now();
         $nuevaFechaFin = (clone $fechaActualFin)->addMonths((int)$request->meses_adicionales);
 
@@ -767,7 +831,7 @@ class DashboardController extends Controller
             'mensaje_indicaciones' => ['nullable', 'string'],
         ]);
 
-        $postulacion = Postulacion::findOrFail($id);
+        $postulacion = Postulacion::enviadas()->findOrFail($id);
 
         Entrevista::create([
             'postulacion_id' => $postulacion->id,
@@ -816,7 +880,7 @@ class DashboardController extends Controller
             'comentarios.required' => 'El informe o comentario cualitativo es obligatorio.',
         ]);
 
-        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($validated['postulacion_id']);
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->enviadas()->findOrFail($validated['postulacion_id']);
 
         if ($user->isEmpresa()) {
             if ($postulacion->oferta->empresa_id !== $user->empresa?->id) {
@@ -1174,8 +1238,7 @@ class DashboardController extends Controller
                 return back()->with('error', "Has alcanzado el límite de ofertas ({$limiteOfertas}) de tu plan {$suscripcion?->plan?->nombre}. Por favor adquiere o renueva un plan superior en la pestaña de Planes.");
             }
 
-            $requiereModeracion = $suscripcion?->plan?->requiere_moderacion ?? false;
-            $estadoInicial = $requiereModeracion ? 'PENDIENTE_MODERACION' : 'PUBLICADA';
+            $estadoInicial = 'PUBLICADA';
         }
 
         $validated = $request->validate([
@@ -1202,14 +1265,14 @@ class DashboardController extends Controller
             'descripcion' => $validated['descripcion'],
             'modalidad' => $validated['modalidad'],
             'tipo_contrato' => $validated['tipo_contrato'],
-            'ubicacion' => $validated['ubicacion'] ?: 'Santa Cruz de la Sierra',
+            'ubicacion' => ($validated['ubicacion'] ?? null) ?: 'Santa Cruz de la Sierra',
             'salario' => $validated['salario'] ?? 0.00,
             'vacantes' => $validated['vacantes'],
             'duracion_meses' => $validated['duracion_meses'] ?? 3,
             'fecha_inicio_estimada' => $validated['fecha_inicio_estimada'] ?? null,
             'carrera_destinada' => $validated['carrera_destinada'] ?? 'Todas las Carreras FICCT',
             'fecha_publicacion' => now()->toDateString(),
-            'fecha_cierre' => $validated['fecha_cierre'] ?: now()->addDays(30)->toDateString(),
+            'fecha_cierre' => ($validated['fecha_cierre'] ?? null) ?: now()->addDays(30)->toDateString(),
             'estado' => $estadoInicial,
         ]);
 
@@ -1227,7 +1290,7 @@ class DashboardController extends Controller
 
         BitacoraAcceso::registrar($user->id, 'CREACION_OFERTA', "Nueva oferta laboral publicada: '{$oferta->titulo}' (#{$oferta->id})");
 
-        $msg = $requiereModeracion
+        $msg = $estadoInicial === 'PENDIENTE_MODERACION'
             ? 'Vacante creada con éxito. Se encuentra en revisión institucional por la Dirección de Carrera.'
             : '¡Vacante publicada con éxito! Ya está disponible en el catálogo de ofertas.';
 
@@ -1250,6 +1313,10 @@ class DashboardController extends Controller
         $request->validate([
             'estado' => ['required', 'in:PUBLICADA,CERRADA,BORRADOR'],
         ]);
+
+        if ($request->estado === 'PUBLICADA' && !$empresa->verificada) {
+            return back()->with('error', 'Dirección debe verificar tu empresa antes de que puedas publicar vacantes.');
+        }
 
         $oferta->update(['estado' => $request->estado]);
 
@@ -1670,36 +1737,35 @@ class DashboardController extends Controller
         $request->validate([
             'accion' => ['required', 'in:APROBAR,OBSERVAR'],
             'observaciones' => ['nullable', 'string', 'max:1000'],
+            'cv_url' => ['required', 'string'],
         ]);
 
         $estudiante = Estudiante::with('user')->findOrFail($id);
+        $aprobar = $request->accion === 'APROBAR';
+        $cvUrl = $request->input('cv_url');
+        $actualizado = Estudiante::whereKey($estudiante->id)->where('cv_url', $cvUrl)->update([
+            'cv_estado' => $aprobar ? 'APROBADO' : 'OBSERVADO',
+            'cv_observaciones' => $aprobar ? null : ($request->observaciones ?: 'El CV requiere correcciones de formato y datos académicos antes de ser aprobado.'),
+            'cv_validado_por' => $user->id,
+            'cv_validado_at' => now(),
+        ]);
 
-        if ($request->accion === 'APROBAR') {
-            $estudiante->update([
-                'cv_estado' => 'APROBADO',
-                'cv_observaciones' => null,
-                'cv_validado_por' => $user->id,
-                'cv_validado_at' => now(),
-            ]);
+        if (!$actualizado) {
+            return back()->withErrors(['cv_url' => 'El estudiante reemplazó su CV. Abre y revisa el nuevo PDF antes de continuar.']);
+        }
 
+        if ($aprobar) {
             // Actualizar postulaciones activas con el CV validado
             Postulacion::where('estudiante_id', $estudiante->id)
                 ->where(function ($q) {
                     $q->whereNull('cv_adjunto_url')->orWhere('cv_adjunto_url', '');
                 })
-                ->update(['cv_adjunto_url' => $estudiante->cv_url]);
+                ->update(['cv_adjunto_url' => $cvUrl]);
 
             BitacoraAcceso::registrar($user->id, 'APROBAR_CV', "Visto Bueno oficial otorgado al CV del estudiante #{$estudiante->id} ({$estudiante->user->name})");
 
             return back()->with('success', "¡Visto Bueno oficial otorgado! El CV de {$estudiante->user->name} fue aprobado y ahora está visible para las empresas empleadoras.");
         } else {
-            $estudiante->update([
-                'cv_estado' => 'OBSERVADO',
-                'cv_observaciones' => $request->observaciones ?: 'El CV requiere correcciones de formato y datos académicos antes de ser aprobado.',
-                'cv_validado_por' => $user->id,
-                'cv_validado_at' => now(),
-            ]);
-
             BitacoraAcceso::registrar($user->id, 'OBSERVAR_CV', "CV del estudiante #{$estudiante->id} ({$estudiante->user->name}) observado: {$request->observaciones}");
 
             return back()->with('warning', "El CV de {$estudiante->user->name} fue marcado como OBSERVADO y se le solicitó correcciones antes de habilitar su postulación.");
@@ -1729,8 +1795,17 @@ class DashboardController extends Controller
         }
 
         // Para la empresa, se exige el Visto Bueno Institucional
-        if ($esEmpresaOferta && $estudiante->cv_estado !== 'APROBADO') {
+        if ($esEmpresaOferta && !$postulacion->enviadaAEmpresa()) {
+            abort(404);
+        }
+        if ($esEmpresaOferta && !$postulacion->cvVisibleParaEmpresa()) {
             return back()->with('warning', 'El Currículum Vitae de este estudiante aún se encuentra en revisión institucional.');
+        }
+
+        if ($postulacion->tieneCvDePostulacion()) {
+            $disk = \Illuminate\Support\Facades\Storage::disk('local');
+            abort_unless($disk->exists($postulacion->cv_adjunto_url), 404);
+            return $disk->response($postulacion->cv_adjunto_url, 'CV-postulacion.pdf', ['Content-Type' => 'application/pdf']);
         }
 
         // Si se pide explícitamente generar el PDF oficial FICCT

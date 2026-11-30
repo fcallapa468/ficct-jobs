@@ -65,7 +65,7 @@ export default function Register() {
                         Crear Cuenta en FICCT<span className="text-blue-600 dark:text-blue-400">-JOBS</span>
                     </h2>
                     <p className="text-xs text-theme-text/60 mt-1">
-                        Portal Laboral y de Pasantías Oficial • 4 Carreras FICCT UAGRM
+                        Bolsa de trabajo
                     </p>
                 </div>
 

@@ -15,7 +15,7 @@ import {
 } from '../../Components/Icons';
 import Swal from 'sweetalert2';
 
-export default function PerfilEstudiante({ estudiante, historial_postulaciones = [] }) {
+export default function PerfilEstudiante({ estudiante, historial_postulaciones = [], volver_a_vacantes = false }) {
     const { auth } = usePage().props;
     const [copied, setCopied] = useState(false);
 
@@ -24,8 +24,46 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
     const isEmpresa = auth?.user?.rol_nombre === 'EMPRESA' || auth?.user?.rol_id === 4;
     const isOwner = auth?.user?.id === user?.id;
     const isAdmin = auth?.user?.rol_id === 1 || auth?.user?.rol_id === 2 || auth?.user?.rol_nombre === 'DIRECTOR' || auth?.user?.rol_nombre === 'SECRETARIA' || auth?.user?.rol_nombre === 'ADMIN';
+    const solicitudesPendientes = historial_postulaciones.filter((solicitud) => solicitud.estado === 'PENDIENTE_INSTITUCIONAL');
+    const regreso = volver_a_vacantes
+        ? route('dashboard', { tab: 'ofertas' }) + '#solicitudes-pendientes'
+        : route('dashboard', isAdmin ? { tab: 'estudiantes' } : {});
+
+    const revisarSolicitud = async (solicitud, rechazar = false) => {
+        const dialogo = rechazar ? {
+            title: 'Rechazar postulación',
+            text: 'El estudiante verá el motivo que indiques.',
+            input: 'textarea',
+            inputLabel: 'Motivo del rechazo',
+            inputAttributes: { maxlength: '1000' },
+            inputValidator: (value) => value.trim() ? undefined : 'Escribe el motivo del rechazo.',
+            confirmButtonText: 'Rechazar postulación',
+            confirmButtonColor: '#be123c',
+        } : {
+            title: '¿Aprobar y enviar a la empresa?',
+            text: solicitud.oferta,
+            icon: 'question',
+            confirmButtonText: 'Aprobar y enviar',
+        };
+        const result = await Swal.fire({ ...dialogo, showCancelButton: true, cancelButtonText: 'Cancelar' });
+        if (!result.isConfirmed) return;
+
+        const datos = rechazar
+            ? { estado: 'RECHAZAR_INSTITUCIONAL', motivo: result.value.trim() }
+            : { estado: 'APROBAR_INSTITUCIONAL' };
+        router.patch(route('dashboard.postulaciones.estado', solicitud.id), datos, {
+            preserveScroll: true,
+            onSuccess: (page) => Swal.fire(
+                rechazar ? 'Postulación rechazada' : 'Postulación enviada',
+                page.props.flash?.success,
+                'success',
+            ),
+            onError: (errors) => Swal.fire('No se pudo completar la revisión', errors.motivo || errors.solicitud, 'warning'),
+        });
+    };
 
     const handleValidarCv = (accion) => {
+        const onError = (errors) => Swal.fire('Revisa el CV', errors.cv_url, 'warning');
         if (accion === 'APROBAR') {
             Swal.fire({
                 title: '¿Otorgar Visto Bueno Oficial?',
@@ -40,8 +78,10 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                 if (res.isConfirmed) {
                     router.post(route('dashboard.estudiantes.validar_cv', estudiante.id), {
                         accion: 'APROBAR',
+                        cv_url: estudiante.cv_url,
                     }, {
                         preserveScroll: true,
+                        onError,
                         onSuccess: () => {
                             Swal.fire({
                                 title: '¡Visto Bueno Otorgado!',
@@ -75,8 +115,10 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                     router.post(route('dashboard.estudiantes.validar_cv', estudiante.id), {
                         accion: 'OBSERVAR',
                         observaciones: res.value.trim(),
+                        cv_url: estudiante.cv_url,
                     }, {
                         preserveScroll: true,
+                        onError,
                         onSuccess: () => {
                             Swal.fire({
                                 title: '¡Observación Registrada!',
@@ -117,10 +159,10 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                     {auth?.user && (
                         <>
                             <Link
-                                href={isAdmin ? route('dashboard', { tab: 'estudiantes' }) : route('dashboard')}
+                                href={regreso}
                                 className="text-blue-600 dark:text-blue-400 font-bold hover:underline"
                             >
-                                {isAdmin ? '← Volver a Seguimiento' : '← Panel de Control'}
+                                {volver_a_vacantes ? '← Volver a Supervisión de Vacantes' : isAdmin ? '← Volver a Seguimiento' : '← Panel de Control'}
                             </Link>
                             <span>/</span>
                         </>
@@ -190,7 +232,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                                 {/* Botón Descargar CV: Oculto en vista pública. Solo visible para el dueño del perfil o autoridades */}
                                 {(isOwner || isAdmin) && estudiante.cv_url && (
                                     <a
-                                        href={`/dashboard/estudiantes/${estudiante.id}/cv`}
+                                        href={route('dashboard.estudiantes.cv', estudiante.id)}
                                         target="_blank"
                                         rel="noopener noreferrer"
                                         className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs transition-all flex items-center gap-2 shadow-sm"
@@ -285,7 +327,7 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                         <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                             {estudiante.cv_url ? (
                                 <a
-                                    href={`/dashboard/estudiantes/${estudiante.id}/cv`}
+                                    href={route('dashboard.estudiantes.cv', estudiante.id)}
                                     target="_blank"
                                     rel="noopener noreferrer"
                                     className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs flex items-center gap-2 transition-colors shadow-xs"
@@ -475,6 +517,35 @@ export default function PerfilEstudiante({ estudiante, historial_postulaciones =
                         </div>
                     </div>
                 </div>
+
+                {isAdmin && (
+                    <section aria-labelledby="titulo-revision-postulaciones" className="space-y-4 rounded-3xl border border-theme-border bg-theme-card p-6 shadow-sm sm:p-7">
+                        <h2 id="titulo-revision-postulaciones" className="text-lg font-black text-theme-text">Postulaciones pendientes de revisión</h2>
+                        {solicitudesPendientes.length === 0 && (
+                            <p className="text-sm text-theme-text/70">No hay solicitudes pendientes.</p>
+                        )}
+                        {solicitudesPendientes.map((solicitud) => (
+                            <article key={solicitud.id} id={`revision-postulacion-${solicitud.id}`} className="flex scroll-mt-24 flex-col gap-3 rounded-xl border border-theme-border p-4 target:border-blue-500 lg:flex-row lg:items-center lg:justify-between">
+                                <div className="min-w-0 space-y-1 break-words text-sm text-theme-text">
+                                    <h3 className="font-bold">{solicitud.oferta} · {solicitud.empresa}</h3>
+                                    <p>{user.name} · RU {estudiante.ru}</p>
+                                    <p className="whitespace-pre-wrap text-xs text-theme-text/70">{solicitud.mensaje}</p>
+                                </div>
+                                <div className="flex flex-wrap items-center gap-2">
+                                    <a href={route('dashboard.postulaciones.cv', solicitud.id)} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-theme-border px-3 py-2 text-xs font-bold text-theme-text">
+                                        Ver PDF de la solicitud
+                                    </a>
+                                    <button type="button" onClick={() => revisarSolicitud(solicitud)} className="rounded-lg bg-blue-600 px-3 py-2 text-xs font-bold text-white">
+                                        Aprobar y enviar
+                                    </button>
+                                    <button type="button" onClick={() => revisarSolicitud(solicitud, true)} className="rounded-lg border border-rose-500/40 px-3 py-2 text-xs font-bold text-rose-700 hover:bg-rose-50 dark:text-rose-300 dark:hover:bg-rose-950/40">
+                                        Rechazar postulación
+                                    </button>
+                                </div>
+                            </article>
+                        ))}
+                    </section>
+                )}
 
                 {/* HISTORIAL COMPLETO DE POSTULACIONES DEL ESTUDIANTE (EXCLUSIVO PARA DIRECTOR Y SECRETARÍA) */}
                 {isAdmin && (

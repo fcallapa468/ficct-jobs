@@ -1,6 +1,6 @@
 import { publicAsset } from '../../publicAsset.js';
 ﻿import React, { useState, useMemo, useRef, useEffect } from 'react';
-import { Head, Link, router, usePage } from '@inertiajs/react';
+import { Head, Link, router, usePage, usePoll } from '@inertiajs/react';
 import DashboardLayout from '../../Layouts/DashboardLayout';
 import {
     ChatBubbleIcon,
@@ -66,22 +66,16 @@ export default function ChatIndex({
     const messagesContainerRef = useRef(null);
 
     useEffect(() => {
-        const params = new URLSearchParams(window.location.search);
-        const cParam = params.get('c');
-        if (cParam) {
-            setSelectedPostulacionId(parseInt(cParam, 10));
-        } else if (initialSelectedId) {
+        if (initialSelectedId) {
             setSelectedPostulacionId(initialSelectedId);
-        } else if (conversaciones.length > 0 && !selectedPostulacionId) {
-            setSelectedPostulacionId(conversaciones[0].id);
         }
-    }, [initialSelectedId, conversaciones]);
+    }, [initialSelectedId]);
 
     useEffect(() => {
-        if (messagesContainerRef.current) {
-            messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-        }
-    }, [selectedPostulacionId, mensajesPorPostulacion]);
+        setSelectedPostulacionId((id) => conversaciones.some((conversacion) => conversacion.id === id)
+            ? id
+            : conversaciones[0]?.id ?? null);
+    }, [conversaciones]);
 
     const activePostulacion = useMemo(() => {
         return conversaciones.find((c) => c.id === selectedPostulacionId) || null;
@@ -123,7 +117,7 @@ export default function ChatIndex({
         setSelectedPostulacionId(id);
         const url = new URL(window.location.href);
         url.searchParams.set('c', id);
-        window.history.replaceState({}, '', url.toString());
+        window.history.replaceState(window.history.state, '', url.toString());
     };
 
     const handleToggleBloqueo = (postulacionId) => {
@@ -214,6 +208,20 @@ export default function ChatIndex({
     const [searchOferta, setSearchOferta] = useState('');
     const [expandedOfertaId, setExpandedOfertaId] = useState(null);
     const [generandoMeet, setGenerandoMeet] = useState(false);
+
+    usePoll(5000, () => ({
+        only: ['conversaciones', 'mensajesPorPostulacion', 'unread_messages_count'],
+        headers: { 'X-Ficct-Refresh': '1' },
+        onBefore: () => !enviandoMensaje && !togglingBloqueo && !generandoMeet,
+    }), { autoStart: rol === 'EMPRESA' || rol === 'ESTUDIANTE' });
+
+    const ultimoMensajeId = activeMensajes.at(-1)?.id;
+    useEffect(() => {
+        const container = messagesContainerRef.current;
+        if (container) {
+            container.scrollTop = container.scrollHeight;
+        }
+    }, [selectedPostulacionId, ultimoMensajeId, activeTabEmpresa]);
 
     const handleGenerarMeet = () => {
         if (!selectedPostulacionId || generandoMeet) return;

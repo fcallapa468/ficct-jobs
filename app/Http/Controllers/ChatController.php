@@ -108,16 +108,17 @@ class ChatController extends Controller
             $postulaciones = Postulacion::with(['estudiante.user', 'oferta', 'mensajes' => function ($q) {
                 $q->latest()->limit(1);
             }])
+            ->enviadas()
             ->whereHas('oferta', function ($q) use ($empresa) {
                 $q->where('empresa_id', $empresa ? $empresa->id : 0);
             })
             ->get();
 
             // Historial de publicaciones de la empresa con todos sus postulantes y CVs
-            $misOfertasConPostulantes = Oferta::with([
+            $misOfertasConPostulantes = fn () => Oferta::with([
                 'area',
                 'postulaciones' => function ($q) {
-                    $q->with([
+                    $q->enviadas()->with([
                         'estudiante.user',
                         'entrevistas',
                         'mensajes' => fn ($m) => $m->latest()->limit(1),
@@ -152,9 +153,9 @@ class ChatController extends Controller
                             'registro_universitario' => $p->estudiante->ru,
                             'carrera' => $p->estudiante->carrera,
                             'semestre' => $p->estudiante->semestre,
-                            'cv_url' => ($p->estudiante->cv_estado === 'APROBADO') ? route('dashboard.postulaciones.cv', $p->id) : null,
-                            'cv_aprobado' => ($p->estudiante->cv_estado === 'APROBADO'),
-                            'cv_estado' => $p->estudiante->cv_estado ?: ($p->estudiante->cv_url ? 'PENDIENTE' : 'SIN_CV'),
+                            'cv_url' => $p->cvVisibleParaEmpresa() ? route('dashboard.postulaciones.cv', $p->id) : null,
+                            'cv_aprobado' => $p->cvVisibleParaEmpresa(),
+                            'cv_estado' => $p->cvVisibleParaEmpresa() ? 'APROBADO' : ($p->estudiante->cv_estado ?: 'SIN_CV'),
                             'estado' => $p->estado,
                             'fecha_postulacion' => $p->fecha_postulacion,
                             'fecha_inicio_pasantia' => $p->fecha_inicio_pasantia,
@@ -168,9 +169,10 @@ class ChatController extends Controller
             });
 
             $postulacionIds = $postulaciones->pluck('id');
-            $mensajesPorPostulacion = Mensaje::whereIn('postulacion_id', $postulacionIds)
+            $mensajesPorPostulacion = fn () => Mensaje::whereIn('postulacion_id', $postulacionIds)
                 ->with('remitente')
                 ->orderBy('created_at', 'asc')
+                ->orderBy('id_mensajes')
                 ->get()
                 ->groupBy('postulacion_id');
 
@@ -191,13 +193,14 @@ class ChatController extends Controller
         $postulaciones = Postulacion::with(['oferta.empresa.user', 'mensajes' => function ($q) {
             $q->latest()->limit(1);
         }])
-        ->where('estudiante_id', $estudiante ? $estudiante->id : 0)
+        ->enviadas()->where('estudiante_id', $estudiante ? $estudiante->id : 0)
         ->get();
 
         $postulacionIds = $postulaciones->pluck('id');
-        $mensajesPorPostulacion = Mensaje::whereIn('postulacion_id', $postulacionIds)
+        $mensajesPorPostulacion = fn () => Mensaje::whereIn('postulacion_id', $postulacionIds)
             ->with('remitente')
             ->orderBy('created_at', 'asc')
+            ->orderBy('id_mensajes')
             ->get()
             ->groupBy('postulacion_id');
 
@@ -335,7 +338,7 @@ class ChatController extends Controller
     public function show(Request $request, $postulacionId)
     {
         $user = $request->user();
-        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user', 'entrevistas'])->findOrFail($postulacionId);
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user', 'entrevistas'])->enviadas()->findOrFail($postulacionId);
 
         $isEstudiante = $user->id === $postulacion->estudiante->user_id;
         $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
@@ -385,7 +388,7 @@ class ChatController extends Controller
     public function toggleBloqueo(Request $request, $postulacionId)
     {
         $user = $request->user();
-        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->enviadas()->findOrFail($postulacionId);
 
         $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
         $isSupervision = $user->isDirector() || $user->isSecretaria();
@@ -412,7 +415,7 @@ class ChatController extends Controller
     public function store(Request $request, $postulacionId)
     {
         $user = $request->user();
-        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->enviadas()->findOrFail($postulacionId);
 
         $isEstudiante = $user->id === $postulacion->estudiante->user_id;
         $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;
@@ -472,7 +475,7 @@ class ChatController extends Controller
     public function generarMeet(Request $request, $postulacionId)
     {
         $user = $request->user();
-        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->findOrFail($postulacionId);
+        $postulacion = Postulacion::with(['estudiante.user', 'oferta.empresa.user'])->enviadas()->findOrFail($postulacionId);
 
         $isEstudiante = $user->id === $postulacion->estudiante->user_id;
         $isEmpresa = $user->id === $postulacion->oferta->empresa->user_id;

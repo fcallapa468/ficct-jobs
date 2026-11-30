@@ -12,12 +12,12 @@ use App\Models\Favorito;
 use App\Models\EmpresaSeguidor;
 use App\Models\ReelOferta;
 use App\Models\Postulacion;
-use App\Models\Seguimiento;
 use App\Models\BitacoraAcceso;
 use App\Models\Comunicado;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Validation\ValidationException;
+use Illuminate\Support\Facades\Storage;
 
 class PortalController extends Controller
 {
@@ -213,6 +213,7 @@ class PortalController extends Controller
 
         $yaPostulado = false;
         $puedePostular = false;
+        $tieneCvGuardado = false;
         $postulacionActual = null;
         $postulantesVacante = [];
         $esFavorito = false;
@@ -236,13 +237,15 @@ class PortalController extends Controller
             if ($user->isEstudiante()) {
                 $estudiante = $user->estudiante;
                 if ($estudiante) {
-                    $puedePostular = $estudiante->tieneCvAprobado();
+                    $puedePostular = $oferta->estado === 'PUBLICADA' && (!$oferta->fecha_cierre || $oferta->fecha_cierre->gte(today()));
+                    $tieneCvGuardado = str_starts_with($estudiante->cv_url ?? '', '/storage/')
+                        && Storage::disk('public')->exists(substr($estudiante->cv_url, strlen('/storage/')));
                     $postulacionActual = Postulacion::where('estudiante_id', $estudiante->id)
                         ->where('oferta_id', $oferta->id)
                         ->first();
                     $yaPostulado = !is_null($postulacionActual);
                 }
-            } elseif ($user->isDirector() || ($user->isEmpresa() && $user->empresa && $user->empresa->id === $oferta->empresa_id)) {
+            } elseif ($user->isAdmin() || ($user->isEmpresa() && $user->empresa && $user->empresa->id === $oferta->empresa_id)) {
                 $postulantesVacante = Postulacion::with([
                     'estudiante.user',
                     'evaluacionEmpresa',
@@ -250,6 +253,7 @@ class PortalController extends Controller
                     'entrevistas'
                 ])
                 ->where('oferta_id', $oferta->id)
+                ->enviadas()
                 ->orderBy('created_at', 'desc')
                 ->get();
             }
@@ -267,6 +271,7 @@ class PortalController extends Controller
             'oferta' => $oferta,
             'yaPostulado' => $yaPostulado,
             'puedePostular' => $puedePostular,
+            'tieneCvGuardado' => $tieneCvGuardado,
             'postulacionActual' => $postulacionActual,
             'postulantesVacante' => $postulantesVacante,
             'esFavorito' => $esFavorito,
@@ -331,10 +336,8 @@ class PortalController extends Controller
      */
     public function perfilEstudiante($id)
     {
-        $estudiante = Estudiante::with(['user', 'habilidades'])
-            ->where('id_estudiantes', $id)
-            ->orWhere('user_id', $id)
-            ->firstOrFail();
+        $consulta = Estudiante::with(['user', 'habilidades']);
+        $estudiante = (clone $consulta)->find($id) ?? $consulta->where('user_id', $id)->firstOrFail();
 
         if (auth()->check()) {
             BitacoraAcceso::registrar(
@@ -360,6 +363,7 @@ class PortalController extends Controller
                     'empresa' => $p->oferta?->empresa?->nombre_comercial ?? 'Empresa Registrada',
                     'empresa_logo' => $p->oferta?->empresa?->logo,
                     'estado' => $p->estado,
+                    'mensaje' => $p->estado === Postulacion::PENDIENTE_INSTITUCIONAL ? $p->mensaje_presentacion : null,
                     'fecha' => $p->created_at ? $p->created_at->format('d/m/Y') : ($p->fecha_postulacion ?? '-'),
                     'evaluacion' => $p->evaluacionEmpresa ? [
                         'calificacion' => $p->evaluacionEmpresa->calificacion_general,
@@ -373,6 +377,7 @@ class PortalController extends Controller
         return Inertia::render('Portal/PerfilEstudiante', [
             'estudiante' => $estudiante,
             'historial_postulaciones' => $historial,
+            'volver_a_vacantes' => $esAutoridad && request()->query('desde') === 'vacantes',
         ]);
     }
 
@@ -408,45 +413,68 @@ class PortalController extends Controller
             return back()->with('error', 'Solo los estudiantes registrados pueden postular a ofertas laborales.');
         }
 
-        $oferta = Oferta::findOrFail($id);
-
         $validated = $request->validate([
             'mensaje_presentacion' => ['nullable', 'string', 'max:1000'],
+            'origen_cv' => ['required', 'in:perfil,nuevo'],
+            'cv_pdf' => ['required_if:origen_cv,nuevo', 'nullable', 'file', 'mimes:pdf', 'max:10240'],
         ]);
 
-        return DB::transaction(function () use ($user, $oferta, $validated) {
-            $estudiante = $user->estudiante()->lockForUpdate()->first();
+        $cvPath = null;
+        try {
+            return DB::transaction(function () use ($user, $id, $validated, &$cvPath) {
+                $oferta = Oferta::lockForUpdate()->findOrFail($id);
+                if ($oferta->estado !== 'PUBLICADA' || $oferta->fecha_cierre?->lt(today())
+                    || $oferta->postulaciones()->where('estado', 'CONTRATADO')->count() >= $oferta->vacantes) {
+                    throw ValidationException::withMessages(['cv_pdf' => 'Esta vacante ya no recibe postulaciones.']);
+                }
+                $estudiante = $user->estudiante()->lockForUpdate()->first();
+                abort_unless($estudiante, 403);
 
-            if (!$estudiante?->tieneCvAprobado()) {
-                throw ValidationException::withMessages([
-                    'cv' => 'Necesitas un CV aprobado por Dirección o Secretaría para postular.',
+                if (Postulacion::where('estudiante_id', $estudiante->id)->where('oferta_id', $oferta->id)->exists()) {
+                    throw ValidationException::withMessages(['cv_pdf' => 'Ya tienes una solicitud para esta vacante.']);
+                }
+
+                if ($validated['origen_cv'] === 'nuevo') {
+                    $cvPath = $validated['cv_pdf']->store('postulaciones-cv', 'local');
+                } else {
+                    $relative = str_starts_with($estudiante->cv_url ?? '', '/storage/')
+                        ? substr($estudiante->cv_url, strlen('/storage/')) : null;
+                    if (!$relative || !Storage::disk('public')->exists($relative)) {
+                        throw ValidationException::withMessages(['cv_pdf' => 'El PDF guardado en tu perfil no está disponible. Adjunta un nuevo PDF.']);
+                    }
+                    $stream = Storage::disk('public')->readStream($relative);
+                    $path = 'postulaciones-cv/'.\Illuminate\Support\Str::uuid().'.pdf';
+                    if (is_resource($stream)) {
+                        try {
+                            $cvPath = Storage::disk('local')->put($path, $stream) ? $path : null;
+                        } finally {
+                            fclose($stream);
+                        }
+                    }
+                }
+                if (!$cvPath) {
+                    throw ValidationException::withMessages(['cv_pdf' => 'No se pudo guardar el CV de la solicitud. Vuelve a intentarlo.']);
+                }
+
+                Postulacion::create([
+                    'estudiante_id' => $estudiante->id,
+                    'oferta_id' => $oferta->id,
+                    'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
+                    'cv_adjunto_url' => $cvPath,
+                    'estado' => Postulacion::PENDIENTE_INSTITUCIONAL,
+                    'fecha_postulacion' => now(),
                 ]);
+
+                BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Solicitud pendiente de revisión para la oferta #{$oferta->id} - {$oferta->titulo}");
+
+                return back()->with('success', 'Tu solicitud quedó pendiente de revisión por Dirección y Secretaría.');
+            });
+        } catch (\Throwable $exception) {
+            if ($cvPath) {
+                Storage::disk('local')->delete($cvPath);
             }
-
-            if (Postulacion::where('estudiante_id', $estudiante->id)->where('oferta_id', $oferta->id)->exists()) {
-                return back()->with('warning', 'Ya te has postulado a esta vacante anteriormente.');
-            }
-
-            $postulacion = Postulacion::create([
-                'estudiante_id' => $estudiante->id,
-                'oferta_id' => $oferta->id,
-                'mensaje_presentacion' => $validated['mensaje_presentacion'] ?? 'Postulación enviada a través de la Bolsa de Trabajos.',
-                'cv_adjunto_url' => $estudiante->cv_url,
-                'estado' => 'POSTULADO',
-                'fecha_postulacion' => now(),
-            ]);
-
-            Seguimiento::create([
-                'postulacion_id' => $postulacion->id,
-                'etapa' => 'REVISION_CV',
-                'evaluador' => 'Sistema Automático',
-                'observaciones' => 'Postulación recibida con el CV aprobado.',
-            ]);
-
-            BitacoraAcceso::registrar($user->id, 'POSTULACION_VACANTE', "Postulación a oferta #{$oferta->id} - {$oferta->titulo}");
-
-            return back()->with('success', '¡Postulación registrada con tu CV aprobado!');
-        });
+            throw $exception;
+        }
     }
 
     /**
